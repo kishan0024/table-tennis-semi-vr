@@ -1,0 +1,204 @@
+﻿.shell--practice { width: min(100% - 3rem, 78rem); }
+.shell--practice .masthead { min-height: 3.3rem; }
+
+.practice {
+  width: min(100%, 74rem, max(48rem, calc((100svh - 14.4rem) * 1.6667)));
+  margin-inline: auto;
+  padding-block: 1rem 1.5rem;
+}
+
+.practice-header,
+.practice-heading,
+.practice-footer,
+.practice-controls {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+}
+
+.practice-header,
+.practice-footer { justify-content: space-between; }
+.practice-header { margin-bottom: .75rem; }
+
+.practice-header h1 {
+  margin: 0;
+  font-size: clamp(1.55rem, 4vw, 3.1rem);
+  text-transform: uppercase;
+}
+
+.practice-header h1 span { color: var(--red); }
+.practice-header button, .practice-footer button { white-space: nowrap; }
+
+.practice-player {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: .48rem;
+  overflow: hidden;
+  height: 2.6rem;
+  padding-right: .65rem;
+  border: 2px solid var(--ink);
+  border-radius: .45rem;
+  color: var(--ink);
+  background: var(--accent);
+  box-shadow: 0 3px var(--ink);
+  font-weight: 800;
+}
+
+.practice-player img {
+  width: 2.35rem;
+  height: 100%;
+  border-right: 2px solid var(--ink);
+  object-fit: cover;
+  object-position: center 8%;
+}
+
+.practice-stage {
+  position: relative;
+  isolation: isolate;
+  border: 2px solid var(--ink);
+  border-radius: .65rem .65rem 0 0;
+  background: #b97635;
+}
+
+.practice-stage canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 3;
+  border-radius: inherit;
+  outline-offset: 3px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.practice-stage canvas:focus-visible { outline: 3px solid var(--red); }
+
+.practice-stage .practice-world {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  pointer-events: none;
+}
+
+.practice-stats {
+  position: absolute;
+  top: clamp(.32rem, 2.2%, 1rem);
+  left: 50%;
+  display: flex;
+  width: max-content;
+  max-width: calc(100% - .6rem);
+  margin: 0;
+  overflow: hidden;
+  transform: translateX(-50%);
+  border: 2px solid var(--ink);
+  border-radius: .5rem;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 3px var(--ink);
+  pointer-events: none;
+}
+
+.practice-stats div {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: clamp(.3rem, 1vw, .75rem);
+  padding: .26rem clamp(.45rem, 1.5vw, 1rem);
+}
+
+.practice-stats div + div {
+  border-left: 2px solid var(--ink);
+  background: #e4ecd0;
+}
+
+.practice-stats dt {
+  font-family: var(--display);
+  font-size: clamp(.65rem, 1.4vw, .84rem);
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.practice-stats dd {
+  margin: 0;
+  color: var(--red);
+  font: 800 clamp(1rem, 2.8vw, 1.65rem) var(--display);
+  font-variant-numeric: tabular-nums;
+}
+
+.practice-message {
+  display: grid;
+  place-items: center;
+  min-height: 2.5rem;
+  margin: 0;
+  padding: .35rem .55rem;
+  border: 2px solid var(--ink);
+  border-top: 0;
+  border-radius: 0 0 .65rem .65rem;
+  background: var(--paper);
+  box-shadow: 0 3px var(--ink);
+  text-align: center;
+  font-size: clamp(.77rem, 1.8vw, .97rem);
+  font-weight: 800;
+}
+
+.practice-footer {
+  margin-top: .9rem;
+  font-size: .85rem;
+}
+
+.practice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+
+.practice--fullscreen {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(.5rem, 2vh, 1rem) clamp(.65rem, 2vw, 1.5rem);
+  background: var(--paper);
+}
+
+.practice--fullscreen .practice-court {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  min-height: 9rem;
+  container-type: size;
+}
+
+.practice--fullscreen .practice-court > * {
+  width: min(100%, calc((100cqh - 2.5rem) * 5 / 3));
+}
+
+.practice-controls { flex-wrap: wrap; margin: 0; }
+.practice-controls span { white-space: nowrap; }
+
+.practice-controls kbd {
+  display: inline-block;
+  padding: .15rem .35rem;
+  border: 1px solid var(--ink);
+  border-radius: .25rem;
+  background: var(--gold);
+  box-shadow: 0 2px var(--ink);
+  font: inherit;
+  font-weight: 800;
+}
+
+@media (max-width: 540px) {
+  .shell--practice { width: calc(100% - 1rem); }
+  .practice-header { flex-wrap: wrap; column-gap: .5rem; }
+  .practice-heading { gap: .55rem; }
+  .practice-header h1 { font-size: clamp(1.13rem, 5vw, 1.55rem); }
+  .practice-footer { flex-wrap: wrap; }
+}

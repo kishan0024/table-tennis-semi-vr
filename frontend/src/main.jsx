@@ -1,0 +1,207 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { CPU_DIFFICULTIES } from './practicePhysics.js'
+import './styles.css'
+
+const Practice = lazy(() => import('./Practice.jsx'))
+
+function App() {
+  const shellRef = useRef(null)
+  const [avatars, setAvatars] = useState([])
+  const [selectedID, setSelectedID] = useState('')
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const [mode, setMode] = useState(null)
+  const [difficulty, setDifficulty] = useState('Normal')
+  const [fullscreen, setFullscreen] = useState(null)
+  const [mouseLocked, setMouseLocked] = useState(false)
+
+  useEffect(() => {
+    function syncFullscreen() {
+      if (document.fullscreenElement === shellRef.current) {
+        setFullscreen('native')
+      } else {
+        if (document.pointerLockElement === shellRef.current) document.exitPointerLock()
+        setFullscreen((current) => current === 'native' ? null : current)
+      }
+    }
+
+    function syncMouseLock() {
+      setMouseLocked(document.pointerLockElement === shellRef.current)
+    }
+
+    document.addEventListener('fullscreenchange', syncFullscreen)
+    document.addEventListener('pointerlockchange', syncMouseLock)
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen)
+      document.removeEventListener('pointerlockchange', syncMouseLock)
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadRoster() {
+      try {
+        const response = await fetch('/api/avatars', { signal: controller.signal })
+        if (!response.ok) throw new Error('The player roster is unavailable.')
+        const roster = await response.json()
+        if (!Array.isArray(roster) || roster.length === 0) {
+          throw new Error('The player roster is empty.')
+        }
+        setAvatars(roster)
+        setSelectedID(roster[0].id)
+      } catch {
+        if (!controller.signal.aborted) {
+          setError('Could not load players. Check that the Go server is running.')
+        }
+      }
+    }
+
+    loadRoster()
+    return () => controller.abort()
+  }, [attempt])
+
+  const selected = avatars.find((avatar) => avatar.id === selectedID)
+  const partner = avatars.find((avatar) => avatar.id !== selectedID)
+  const canLockMouse = Boolean(shellRef.current?.requestPointerLock) && window.matchMedia('(any-pointer: fine)').matches
+
+  async function lockMouse() {
+    const shell = shellRef.current
+    if (!shell.requestPointerLock || document.pointerLockElement === shell) return
+    try {
+      await shell.requestPointerLock()
+    } catch {
+      // Absolute mouse positioning remains available if the browser declines the lock.
+    }
+  }
+
+  async function enterFullscreen(event) {
+    const shell = shellRef.current
+    setFullscreen('viewport')
+    // Request pointer lock while the click still grants user activation.
+    if (canLockMouse && event.detail > 0 && event.nativeEvent.pointerType !== 'touch') void lockMouse()
+    if (!document.fullscreenEnabled || !shell.requestFullscreen) return
+    try {
+      await shell.requestFullscreen()
+    } catch {
+      // The viewport layout also works when native fullscreen is unavailable.
+    }
+  }
+
+  async function exitFullscreen() {
+    if (document.pointerLockElement === shellRef.current) document.exitPointerLock()
+    if (document.fullscreenElement === shellRef.current) {
+      try {
+        await document.exitFullscreen()
+      } catch {
+        return
+      }
+    }
+    setFullscreen(null)
+  }
+
+  function startGame(nextMode, event) {
+    setMode(nextMode)
+    void enterFullscreen(event)
+  }
+
+  function goBack() {
+    setMode(null)
+    void exitFullscreen()
+  }
+
+  return (
+    <main ref={shellRef} className={mode ? 'shell shell--practice' : 'shell'}>
+      {!mode && (
+        <header className="masthead">
+          <span className="court-mark" aria-hidden="true" />
+          <span>Phone Table Tennis</span>
+        </header>
+      )}
+
+      {mode && selected ? (
+        <Suspense fallback={<p className="court-loading" role="status">Loading the court…</p>}>
+          <Practice
+            mode={mode}
+            difficulty={difficulty}
+            player={selected}
+            partner={partner}
+            fullscreen={fullscreen}
+            mouseLocked={mouseLocked}
+            onLockMouse={canLockMouse ? lockMouse : undefined}
+            onEnterFullscreen={enterFullscreen}
+            onExitFullscreen={exitFullscreen}
+            onBack={goBack}
+          />
+        </Suspense>
+      ) : (
+        <section className="selection" aria-labelledby="title">
+          <div className="roster">
+            <h1 id="title">Pick your <span>player.</span></h1>
+            {error ? (
+              <div className="status">
+                <p role="alert">{error}</p>
+                <button type="button" onClick={() => {
+                  setError('')
+                  setAttempt((current) => current + 1)
+                }}>
+                  Try again
+                </button>
+              </div>
+            ) : selected ? (
+              <>
+                <fieldset className="choices" aria-label="Players">
+                  {avatars.map((avatar) => (
+                    <label key={avatar.id} className="choice" style={{ '--accent': avatar.accent }}>
+                      <input
+                        type="radio"
+                        name="player"
+                        value={avatar.id}
+                        checked={avatar.id === selectedID}
+                        onChange={() => setSelectedID(avatar.id)}
+                      />
+                      <span className="choice-card">
+                        <span className="portrait">
+                          <img src={avatar.image} alt="" />
+                        </span>
+                        <span className="choice-name">{avatar.name}</span>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+                <div className="play-actions">
+                  <label className="cpu-difficulty">
+                    CPU difficulty
+                    <select value={difficulty} onChange={(event) => setDifficulty(event.target.value)}>
+                      {CPU_DIFFICULTIES.map((level) => <option key={level}>{level}</option>)}
+                    </select>
+                  </label>
+                  <div className="play-buttons">
+                    <button type="button" className="practice-start" onClick={(event) => startGame('match', event)}>
+                      Match vs CPU <span aria-hidden="true">→</span>
+                    </button>
+                    <button type="button" className="club-button" onClick={(event) => startGame('practice', event)}>
+                      Start practice
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <p className="status" role="status">Loading players…</p>
+            )}
+          </div>
+
+          {selected && (
+            <figure className="preview" style={{ '--accent': selected.accent }}>
+              <img key={selected.id} src={selected.image} alt="" />
+              <figcaption>{selected.name}</figcaption>
+            </figure>
+          )}
+        </section>
+      )}
+    </main>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />)

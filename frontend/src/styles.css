@@ -1,0 +1,298 @@
+﻿:root {
+  color-scheme: light;
+  font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
+  color: #28382e;
+  background: #f3e6c8;
+  font-synthesis: none;
+  --forest: #143d32;
+  --ink: #253b30;
+  --paper: #fff7e2;
+  --gold: #f9c66c;
+  --red: #ab392b;
+  --display: 'Bahnschrift', 'Arial Narrow', 'Segoe UI', sans-serif;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font: inherit; }
+
+body {
+  min-height: 100svh;
+  background:
+    repeating-linear-gradient(0deg, #7f4f1808 0 1px, transparent 1px 5px),
+    radial-gradient(ellipse at 18% 24%, #fff4d6, transparent 65%),
+    #f0dfba;
+}
+
+.shell {
+  width: min(100% - 4rem, 76rem);
+  margin-inline: auto;
+}
+
+.shell.shell--practice {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #b97635;
+}
+
+.court-loading {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  margin: 0;
+  color: var(--paper);
+}
+
+.masthead {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  min-height: 4.25rem;
+  border-bottom: 1px solid #968767;
+  color: var(--forest);
+  font-family: var(--display);
+  font-size: .9rem;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.court-mark {
+  position: relative;
+  flex: 0 0 2.1rem;
+  height: 1.3rem;
+  border: 2px solid var(--ink);
+  border-radius: .14rem;
+  background: var(--forest);
+  box-shadow: 0 2px var(--ink);
+  transform: skewX(-14deg);
+}
+
+.court-mark::after {
+  position: absolute;
+  inset: 0 50% 0 auto;
+  border-left: 1px solid var(--paper);
+  content: '';
+}
+
+.selection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .94fr);
+  align-items: center;
+  gap: clamp(2rem, 7vw, 7rem);
+  min-height: calc(100svh - 4.25rem);
+  padding-block: clamp(2rem, 5vh, 4rem);
+}
+
+h1 {
+  color: var(--forest);
+  font-family: var(--display);
+  font-weight: 800;
+  letter-spacing: -.055em;
+  line-height: .91;
+}
+
+.roster h1 {
+  margin: 0 0 clamp(1.75rem, 5vh, 3.2rem);
+  font-size: clamp(3.6rem, 7.5vw, 7rem);
+  text-transform: uppercase;
+}
+
+.roster h1 span {
+  display: block;
+  color: var(--red);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(.35rem, 1.1vw, .8rem);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice {
+  position: relative;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.choice input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.choice-card {
+  display: block;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: .45rem;
+  background: var(--paper);
+  box-shadow: 0 3px var(--ink);
+}
+
+.choice:hover .choice-card { background: #ffe4a4; }
+
+.choice input:checked + .choice-card {
+  background: var(--accent);
+  box-shadow: 0 3px var(--ink), 0 0 0 3px var(--paper);
+}
+
+.choice input:focus-visible + .choice-card,
+button:focus-visible,
+.cpu-difficulty select:focus-visible {
+  outline: 3px solid var(--red);
+  outline-offset: 4px;
+}
+
+.portrait {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 1;
+  border-bottom: 2px solid var(--ink);
+  background: var(--forest);
+}
+
+.portrait img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transform: scale(1.7);
+  transform-origin: center 10%;
+}
+
+.choice-name {
+  display: block;
+  padding: .58rem .2rem;
+  text-align: center;
+  font-size: clamp(.77rem, 1.5vw, 1rem);
+  font-weight: 800;
+}
+
+.club-button,
+.practice-start,
+.status button {
+  border: 2px solid var(--ink);
+  border-radius: .45rem;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 3px var(--ink);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.club-button, .status button { padding: .45rem .75rem; }
+.club-button:hover, .status button:hover { background: #ffe4a4; }
+
+.play-actions {
+  display: grid;
+  justify-items: start;
+  gap: .65rem;
+  margin-top: 1.6rem;
+}
+
+.play-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+}
+
+.cpu-difficulty {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  font-weight: 800;
+}
+
+.cpu-difficulty select {
+  padding: .32rem .5rem;
+  border: 2px solid var(--ink);
+  border-radius: .45rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+
+.practice-start {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.75rem;
+  padding: .78rem 1.1rem;
+  color: var(--paper);
+  background: var(--forest);
+}
+
+.practice-start:hover { background: #255b48; }
+.practice-start span { color: var(--gold); }
+
+.preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  min-width: 0;
+  height: clamp(26rem, 73svh, 44rem);
+  margin: 0;
+  padding: .85rem 1rem 3.3rem;
+  border: 2px solid var(--ink);
+  border-radius: .7rem;
+  background:
+    linear-gradient(150deg, transparent 71%, #0a302740 71% 100%),
+    repeating-linear-gradient(90deg, transparent 0 14.5%, #f2e8c31c 14.5% 15%),
+    radial-gradient(ellipse at 50% 35%, #46755a, var(--forest) 70%);
+  box-shadow: 0 5px var(--ink), 0 15px 30px #64442128;
+}
+
+.preview > img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+  border: 1px solid #fff7e287;
+  border-radius: .3rem;
+  background: #172920;
+}
+
+.preview figcaption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: .68rem 1rem;
+  border-top: 2px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--display);
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.preview figcaption::before {
+  display: inline-block;
+  width: .7rem;
+  height: .7rem;
+  margin-right: .7rem;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  background: var(--accent);
+  content: '';
+}
+
+@media (max-width: 760px) {
+  .shell { width: min(100% - 2rem, 35rem); }
+  .selection { grid-template-columns: 1fr; min-height: auto; }
+  .preview { height: clamp(22rem, 65svh, 34rem); }
+}
+
+@media (max-width: 380px) {
+  .roster h1 { font-size: clamp(2.75rem, 14vw, 3.6rem); }
+}
