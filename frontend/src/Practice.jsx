@@ -205,58 +205,58 @@ export default function Practice({
       {hasCanvas ? (
         <>
           <div className="practice-stage">
-              <canvas
-                ref={canvasRef}
-                width={VIEW_WIDTH}
-                height={VIEW_HEIGHT}
-                tabIndex={0}
-                aria-label={match ? 'CPU match table' : 'Practice table'}
-                aria-describedby="practice-controls"
-                onPointerMove={moveWithPointer}
-                onPointerDown={swingWithPointer}
-                onKeyDown={handleKeyDown}
-                onKeyUp={(event) => keys.current.delete(event.key)}
-                onBlur={() => keys.current.clear()}
-              />
-              <canvas ref={worldRef} className="practice-world" aria-hidden="true" />
-              <dl className="practice-stats" aria-label={match ? 'Match score' : 'Practice stats'}>
-                {match ? (
-                  <>
-                    <div><dt>You</dt><dd>{stats.playerScore}</dd></div>
-                    <div><dt>CPU</dt><dd>{stats.cpuScore}</dd></div>
-                  </>
-                ) : (
-                  <>
-                    <div><dt>Feeds</dt><dd>{stats.feeds}</dd></div>
-                    <div><dt>Returns</dt><dd>{stats.returns}</dd></div>
-                  </>
-                )}
-              </dl>
+            <canvas
+              ref={canvasRef}
+              width={VIEW_WIDTH}
+              height={VIEW_HEIGHT}
+              tabIndex={0}
+              aria-label={match ? 'CPU match table' : 'Practice table'}
+              aria-describedby="practice-controls"
+              onPointerMove={moveWithPointer}
+              onPointerDown={swingWithPointer}
+              onKeyDown={handleKeyDown}
+              onKeyUp={(event) => keys.current.delete(event.key)}
+              onBlur={() => keys.current.clear()}
+            />
+            <canvas ref={worldRef} className="practice-world" aria-hidden="true" />
+            <dl className="practice-stats" aria-label={match ? 'Match score' : 'Practice stats'}>
+              {match ? (
+                <>
+                  <div><dt>You</dt><dd>{stats.playerScore}</dd></div>
+                  <div><dt>CPU</dt><dd>{stats.cpuScore}</dd></div>
+                </>
+              ) : (
+                <>
+                  <div><dt>Feeds</dt><dd>{stats.feeds}</dd></div>
+                  <div><dt>Returns</dt><dd>{stats.returns}</dd></div>
+                </>
+              )}
+            </dl>
           </div>
           <footer className="practice-footer">
             <p className="practice-message" role="status">{stats.message}</p>
             <div className="practice-toolbar">
-            <p id="practice-controls" className="practice-controls">
-              <span><kbd>← →</kbd> or mouse to move sideways</span>
-              <span><kbd>Space</kbd> or click to swing</span>
-              {mouseLocked && <span><kbd>Esc</kbd> releases the mouse</span>}
-              {match && <span>{difficulty} CPU · First to {MATCH_TARGET}, win by 2</span>}
-            </p>
-            <div className="practice-actions">
-              {fullscreen && !mouseLocked && onLockMouse && (
-                <button type="button" className="club-button" onClick={onLockMouse}>Lock mouse</button>
-              )}
-              <button
-                type="button"
-                className="club-button"
-                onClick={fullscreen ? onExitFullscreen : onEnterFullscreen}
-              >
-                {fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-              </button>
-              <button type="button" className="club-button" onClick={resetGame}>
-                {match ? (stats.winner ? 'Play again' : 'Restart match') : 'Reset practice'}
-              </button>
-            </div>
+              <p id="practice-controls" className="practice-controls">
+                <span><kbd>← →</kbd> or mouse to move sideways</span>
+                <span><kbd>Space</kbd> or click to swing</span>
+                {mouseLocked && <span><kbd>Esc</kbd> releases the mouse</span>}
+                {match && <span>{difficulty} CPU · First to {MATCH_TARGET}, win by 2</span>}
+              </p>
+              <div className="practice-actions">
+                {fullscreen && !mouseLocked && onLockMouse && (
+                  <button type="button" className="club-button" onClick={onLockMouse}>Lock mouse</button>
+                )}
+                <button
+                  type="button"
+                  className="club-button"
+                  onClick={fullscreen ? onExitFullscreen : onEnterFullscreen}
+                >
+                  {fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                </button>
+                <button type="button" className="club-button" onClick={resetGame}>
+                  {match ? (stats.winner ? 'Play again' : 'Restart match') : 'Reset practice'}
+                </button>
+              </div>
             </div>
           </footer>
         </>
