@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CPU_DIFFICULTIES } from './practicePhysics.js'
+import Landing from './Landing.jsx'
 import './styles.css'
 
 const Practice = lazy(() => import('./Practice.jsx'))
@@ -11,10 +12,34 @@ function App() {
   const [selectedID, setSelectedID] = useState('')
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const [view, setView] = useState(() => window.location.hash)
   const [mode, setMode] = useState(null)
   const [difficulty, setDifficulty] = useState('Normal')
   const [fullscreen, setFullscreen] = useState(null)
   const [mouseLocked, setMouseLocked] = useState(false)
+  const choosingPlayer = ['#players', '#practice', '#match'].includes(view)
+  const preferredMode = view === '#practice' ? 'practice' : 'match'
+
+  useEffect(() => {
+    function syncView() {
+      setView(window.location.hash)
+      setMode(null)
+      void exitFullscreen()
+    }
+
+    window.addEventListener('hashchange', syncView)
+    return () => window.removeEventListener('hashchange', syncView)
+  }, [])
+
+  useEffect(() => {
+    if (mode) return
+    if (choosingPlayer) {
+      document.getElementById('title')?.focus()
+      window.scrollTo(0, 0)
+    } else if (view === '#modes') {
+      document.getElementById('modes')?.scrollIntoView()
+    }
+  }, [view, choosingPlayer, mode])
 
   useEffect(() => {
     function syncFullscreen() {
@@ -115,8 +140,14 @@ function App() {
     <main ref={shellRef} className={mode ? 'shell shell--practice' : 'shell'}>
       {!mode && (
         <header className="masthead">
-          <span className="court-mark" aria-hidden="true" />
-          <span>Phone Table Tennis</span>
+          <a className="masthead-home" href="#">
+            <span className="court-mark" aria-hidden="true" />
+            <span>Topspin Hall</span>
+          </a>
+          <nav className="masthead-nav" aria-label="Game navigation">
+            <a href="#modes">Game modes</a>
+            {!choosingPlayer && <a className="club-button" href="#players">Play now</a>}
+          </nav>
         </header>
       )}
 
@@ -135,10 +166,10 @@ function App() {
             onBack={goBack}
           />
         </Suspense>
-      ) : (
+      ) : choosingPlayer ? (
         <section className="selection" aria-labelledby="title">
           <div className="roster">
-            <h1 id="title">Pick your <span>player.</span></h1>
+            <h1 id="title" tabIndex={-1}>Pick your <span>player.</span></h1>
             {error ? (
               <div className="status">
                 <p role="alert">{error}</p>
@@ -178,12 +209,16 @@ function App() {
                     </select>
                   </label>
                   <div className="play-buttons">
-                    <button type="button" className="practice-start" onClick={(event) => startGame('match', event)}>
-                      Match vs CPU <span aria-hidden="true">→</span>
-                    </button>
-                    <button type="button" className="club-button" onClick={(event) => startGame('practice', event)}>
-                      Start practice
-                    </button>
+                    {[preferredMode, preferredMode === 'practice' ? 'match' : 'practice'].map((gameMode) => (
+                      <button
+                        key={gameMode}
+                        type="button"
+                        className={gameMode === preferredMode ? 'practice-start' : 'club-button'}
+                        onClick={(event) => startGame(gameMode, event)}
+                      >
+                        {gameMode === 'practice' ? 'Start practice' : 'Match vs CPU'}
+                      </button>
+                    ))}
                   </div>
                 </div>
               </>
@@ -199,7 +234,7 @@ function App() {
             </figure>
           )}
         </section>
-      )}
+      ) : <Landing />}
     </main>
   )
 }
