@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { COURT, createMatch, createPractice, movePaddle, stepPractice, swing, swingCue } from '../src/practicePhysics.js'
+import { COURT, STEP, createMatch, createPractice, movePaddle, stepPractice, swing, swingCue } from '../src/practicePhysics.js'
 import { racketPose } from '../src/practiceStrokes.js'
 
-function advanceUntil(state, condition) {
+function advanceUntil(state, condition, onContact) {
   for (let frame = 0; frame < 480; frame++) {
     if (condition()) return
-    stepPractice(state)
+    stepPractice(state, STEP, onContact)
   }
   assert.fail('Practice did not reach the expected state within four seconds.')
 }
@@ -120,6 +120,29 @@ test('the CPU returns a legal shot and harder levels send it back faster', () =>
     return state.ball.vz
   })
   assert.ok(speeds[0] < speeds[1] && speeds[1] < speeds[2])
+})
+
+test('a match reports each paddle hit and table bounce once', () => {
+  const state = createMatch()
+  const contacts = []
+  const onContact = (contact) => contacts.push(contact)
+  advanceUntil(state, () => state.ball?.bounced && state.ball.z >= 1.15, onContact)
+  movePaddle(state, state.ball.x)
+  swing(state)
+  advanceUntil(state, () => state.match.rally === 2, onContact)
+  assert.deepEqual(contacts, ['paddle', 'table', 'paddle', 'table', 'paddle'])
+})
+
+test('an empty swing and a ball falling past the table report no contact', () => {
+  const state = createPractice()
+  const contacts = []
+  const onContact = (contact) => contacts.push(contact)
+  swing(state)
+  advanceUntil(state, () => state.swingTime === 0, onContact)
+  advanceUntil(state, () => Boolean(state.ball), onContact)
+  state.ball.x = COURT.halfWidth + 0.2
+  advanceUntil(state, () => !state.ball, onContact)
+  assert.deepEqual(contacts, ['paddle'])
 })
 
 test('a weak player shot into the net awards the CPU a single point', () => {

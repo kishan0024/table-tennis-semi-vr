@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { createPracticeAudio } from './practiceAudio.js'
 import { CPU_DIFFICULTIES } from './practicePhysics.js'
 import Landing from './Landing.jsx'
 import './styles.css'
@@ -8,6 +9,9 @@ const Practice = lazy(() => import('./Practice.jsx'))
 
 function App() {
   const shellRef = useRef(null)
+  const audioRef = useRef(null)
+  if (!audioRef.current) audioRef.current = createPracticeAudio()
+  const audio = audioRef.current
   const [avatars, setAvatars] = useState([])
   const [selectedID, setSelectedID] = useState('')
   const [error, setError] = useState('')
@@ -19,6 +23,8 @@ function App() {
   const [mouseLocked, setMouseLocked] = useState(false)
   const choosingPlayer = ['#players', '#practice', '#match'].includes(view)
   const preferredMode = view === '#practice' ? 'practice' : 'match'
+
+  useEffect(() => () => audio.dispose(), [audio])
 
   useEffect(() => {
     function syncView() {
@@ -127,6 +133,7 @@ function App() {
   }
 
   function startGame(nextMode, event) {
+    audio.enable()
     setMode(nextMode)
     void enterFullscreen(event)
   }
@@ -137,7 +144,12 @@ function App() {
   }
 
   return (
-    <main ref={shellRef} className={mode ? 'shell shell--practice' : 'shell'}>
+    <main
+      ref={shellRef}
+      className={mode ? 'shell shell--practice' : 'shell'}
+      onKeyDownCapture={mode ? audio.enable : undefined}
+      onPointerUpCapture={mode ? audio.enable : undefined}
+    >
       {!mode && (
         <header className="masthead">
           <a className="masthead-home" href="#">
@@ -160,6 +172,7 @@ function App() {
             partner={partner}
             fullscreen={fullscreen}
             mouseLocked={mouseLocked}
+            onContact={audio.play}
             onLockMouse={canLockMouse ? lockMouse : undefined}
             onEnterFullscreen={enterFullscreen}
             onExitFullscreen={exitFullscreen}

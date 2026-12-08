@@ -56,7 +56,7 @@ function MatchScore({ player, partner, stats, difficulty }) {
 
 export default function Practice({
   mode, difficulty, player, partner, fullscreen, mouseLocked,
-  onLockMouse, onEnterFullscreen, onExitFullscreen, onBack,
+  onContact, onLockMouse, onEnterFullscreen, onExitFullscreen, onBack,
 }) {
   const match = mode === 'match'
   const makeGame = () => match ? createMatch(difficulty) : createPractice()
@@ -200,7 +200,7 @@ export default function Practice({
       const horizontal = Number(keys.current.has('ArrowRight')) - Number(keys.current.has('ArrowLeft'))
       while (elapsed >= STEP) {
         if (horizontal) movePaddle(state, state.paddleX + horizontal * 2.4 * STEP)
-        stepPractice(state)
+        stepPractice(state, STEP, onContact)
         elapsed -= STEP
       }
 
@@ -223,7 +223,7 @@ export default function Practice({
       worldCanvas.removeEventListener('webglcontextlost', useFallback)
       scene?.dispose()
     }
-  }, [player, partner])
+  }, [player, partner, onContact])
 
   function handlePointerMove(event) {
     if (!event.isPrimary) return

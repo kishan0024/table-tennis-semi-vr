@@ -138,7 +138,7 @@ function aimShot(ball, x, y, z, flight) {
   ball.vz = (z - ball.z) / flight
 }
 
-function launchFeed(state) {
+function launchFeed(state, onContact) {
   const { x, bounceZ, flight } = feeds[state.feeds % feeds.length]
   const startX = x * 0.2
   const startY = 0.61
@@ -156,6 +156,7 @@ function launchFeed(state) {
   opponent.stroke = 'forehand'
   opponent.swingTime = SWING_DURATION
   recordContact(opponent, state.ball)
+  onContact?.('paddle')
   state.feeds += 1
   if (state.match) {
     state.match.rally = 0
@@ -164,7 +165,7 @@ function launchFeed(state) {
   state.message = state.match ? 'CPU serves.' : 'Line up left or right as the ball bounces.'
 }
 
-function tryReturn(state, ball, depth) {
+function tryReturn(state, ball, depth, onContact) {
   const offsetX = (ball.x - state.paddleX) / reachX
   const faceOffset = Math.abs(offsetX)
   if (faceOffset > 1) return
@@ -192,10 +193,11 @@ function tryReturn(state, ball, depth) {
   state.impact = { x: ball.x, y: ball.y, z: ball.z, contact: ball.contact, time: IMPACT_DURATION }
   state.paddleY = ball.y
   recordContact(state, ball)
+  onContact?.('paddle')
   state.message = smash ? 'Perfect smash!' : perfect ? 'Perfect hit!' : weak ? 'Weak contact.' : 'Good hit!'
 }
 
-function updateCPU(state, ball, dt) {
+function updateCPU(state, ball, dt, onContact) {
   const { cpu, profile } = state.match
   cpu.swingTime = Math.max(0, cpu.swingTime - dt)
 
@@ -237,6 +239,7 @@ function updateCPU(state, ball, dt) {
   cpu.stroke = strokeFor(ball.x, cpu.x - 0.12, 1)
   cpu.swingTime = SWING_DURATION
   recordContact(cpu, ball)
+  onContact?.('paddle')
   state.match.rally += 1
   state.impact = { x: ball.x, y: ball.y, z: ball.z, contact: ball.contact, time: IMPACT_DURATION }
   state.message = weak ? 'CPU makes weak contact.' : 'CPU returns!'
@@ -266,7 +269,7 @@ function finishPoint(state, ball) {
   finishFeed(state, winner + reason)
 }
 
-export function stepPractice(state, dt = STEP) {
+export function stepPractice(state, dt = STEP, onContact) {
   state.swingTime = Math.max(0, state.swingTime - dt)
   const bodyTarget = state.paddleX + 0.12
   state.bodyX = bodyTarget + clamp((state.bodyX - bodyTarget) * Math.exp(-dt * 13), -0.28, 0.28)
@@ -293,7 +296,7 @@ export function stepPractice(state, dt = STEP) {
     if (state.match?.winner) return
     if (state.match) updateCPU(state, null, dt)
     state.wait -= dt
-    if (state.wait <= 0) launchFeed(state)
+    if (state.wait <= 0) launchFeed(state, onContact)
     return
   }
 
@@ -330,6 +333,7 @@ export function stepPractice(state, dt = STEP) {
     const x = previousX + (ball.x - previousX) * t
     const z = previousZ + (ball.z - previousZ) * t
     const out = Math.abs(x) > halfWidth || Math.abs(z) > halfLength
+    if (!out) onContact?.('table')
     const wrongSide = ball.hitter === 'player' ? z >= 0 : z <= 0
     if (state.match && (ball.netHit || out || ball.bounced || wrongSide)) {
       finishPoint(state, ball)
@@ -366,9 +370,9 @@ export function stepPractice(state, dt = STEP) {
   if (isReturnable(ball)) {
     state.message = 'Swing as the ball reaches your racket!'
     const contactWindow = state.match ? matchReturnBuffer : SWING_DURATION
-    if (state.swingTime > SWING_DURATION - contactWindow) tryReturn(state, ball, returnDepth(ball))
+    if (state.swingTime > SWING_DURATION - contactWindow) tryReturn(state, ball, returnDepth(ball), onContact)
   }
-  if (state.match) updateCPU(state, ball, dt)
+  if (state.match) updateCPU(state, ball, dt, onContact)
 
   if (ball.z > 2.12 || ball.z < -2.12) {
     if (state.match) finishPoint(state, ball)
