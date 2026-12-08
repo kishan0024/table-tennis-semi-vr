@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { COURT, createMatch, createPractice, movePaddle, stepPractice, swing } from '../src/practicePhysics.js'
+import { COURT, createMatch, createPractice, movePaddle, stepPractice, swing, swingCue } from '../src/practicePhysics.js'
+import { racketPose } from '../src/practiceStrokes.js'
 
 function advanceUntil(state, condition) {
   for (let frame = 0; frame < 480; frame++) {
@@ -73,6 +74,37 @@ test('an incoming ball near the paddle still requires a swing', () => {
   assert.equal(state.returns, 0)
 })
 
+test('left feeds use a forehand and right feeds use a backhand even after moving into position', () => {
+  const state = createPractice()
+  hit(state)
+  for (const [aim, stroke] of [[-0.7, 'forehand'], [0.86, 'backhand']]) {
+    movePaddle(state, aim)
+    advanceUntil(state, () => state.ball?.bounced && state.ball.z >= COURT.paddleZ)
+    swing(state)
+    assert.equal(state.stroke, stroke)
+    stepPractice(state)
+    assert.equal(state.ball.hitter, 'player')
+    const { x, y, z } = state.ball
+    const pose = racketPose(state.paddleX, state.paddleY, COURT.paddleZ, -1, state)
+    assert.deepEqual([pose.x, pose.y, pose.z], [x, y, z])
+    swing(state)
+    assert.equal(state.stroke, stroke)
+    advanceUntil(state, () => !state.ball)
+  }
+})
+
+test('forehand and backhand follow through in opposite directions before returning to ready', () => {
+  const state = createPractice()
+  swing(state)
+  for (let i = 0; i < 23; i++) stepPractice(state)
+  const pose = (stroke) => racketPose(0, 0.49, COURT.paddleZ, -1, { ...state, stroke })
+  assert.ok(pose('forehand').x > 0)
+  assert.ok(pose('backhand').x < 0)
+  assert.ok(pose('forehand').y > pose('backhand').y)
+  advanceUntil(state, () => state.swingTime === 0)
+  assert.deepEqual(pose('forehand'), pose('backhand'))
+})
+
 test('the CPU returns a legal shot and harder levels send it back faster', () => {
   const speeds = ['Easy', 'Normal', 'Hard'].map((difficulty) => {
     const state = createMatch(difficulty)
@@ -96,6 +128,67 @@ test('a weak player shot into the net awards the CPU a single point', () => {
   assert.equal(state.match.cpuScore, 1)
   assert.equal(state.match.playerScore, 0)
   assert.equal(state.message, 'Point to CPU. Into the net.')
+})
+
+test('a selected lane controls where good returns and perfect smashes land', () => {
+  for (const [depth, contact] of [[1.15, 'good'], [COURT.paddleZ, 'perfect']]) {
+    for (const targetX of [-0.72, 0, 0.72]) {
+      const state = createMatch()
+      state.feeds = 1 // A wide incoming serve makes the automatic smash favor the opposite side.
+      advanceUntil(state, () => state.ball?.bounced && state.ball.z >= depth)
+      movePaddle(state, state.ball.x)
+      swing(state, targetX)
+      stepPractice(state)
+      assert.equal(state.ball.hitter, 'player')
+      assert.equal(state.ball.contact, contact)
+      advanceUntil(state, () => state.bounce?.z < 0)
+      assert.ok(Math.abs(state.bounce.x - targetX) < 0.01)
+    }
+  }
+})
+
+test('the match reports returns and keeps the point winner visible until the next serve', () => {
+  const state = createMatch()
+  advanceUntil(state, () => state.ball?.bounced && state.ball.z >= 1.15)
+  movePaddle(state, 0.8)
+  assert.equal(swingCue(state), 'outOfReach')
+  movePaddle(state, state.ball.x)
+  assert.equal(swingCue(state), 'good')
+  swing(state)
+  assert.equal(swingCue(state), null)
+  advanceUntil(state, () => state.match.rally === 1)
+  assert.equal(state.impact.contact, 'good')
+  advanceUntil(state, () => state.match.rally === 2)
+  assert.equal(state.match.pointWinner, null)
+  advanceUntil(state, () => !state.ball)
+  assert.equal(state.match.pointWinner, 'cpu')
+  assert.equal(state.match.rally, 2)
+  advanceUntil(state, () => Boolean(state.ball))
+  assert.equal(state.match.pointWinner, null)
+  assert.equal(state.match.rally, 0)
+  assert.equal(state.match.cpuScore, 1)
+})
+
+test('legal Hard CPU returns stay inside the paddle travel range at the ideal hit depth', () => {
+  const state = createMatch('Hard')
+  let cpuReturns = 0
+  for (let frame = 0; frame < 120 * 180 && !state.match.winner; frame++) {
+    const ball = state.ball
+    if (ball?.hitter === 'cpu' && !ball.netHit && ball.bounced && ball.z >= 1.15) {
+      movePaddle(state, ball.x)
+      swing(state)
+    }
+    const hitter = ball?.hitter
+    stepPractice(state)
+    if (hitter === 'player' && state.ball?.hitter === 'cpu' && state.ball.contact === 'good') {
+      const { x, z, vx, vz } = state.ball
+      const contactX = x + vx * (COURT.paddleZ - z) / vz
+      assert.ok(Math.abs(contactX) <= COURT.paddleLimit + 1e-9)
+      cpuReturns++
+    }
+  }
+  assert.ok(cpuReturns >= 10)
+  assert.ok(state.match.winner)
 })
 
 test('the match continues at 11–10 and stops serving when a side wins by two', () => {

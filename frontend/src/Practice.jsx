@@ -5,8 +5,10 @@ import { createPracticeScene } from './practiceScene.js'
 import './practice.css'
 
 const movementKeys = new Set(['ArrowLeft', 'ArrowRight'])
+const shotLanes = { Left: -0.72, Center: 0, Right: 0.72 }
+const aimDeadZone = 26
 
-function aimAtMouse(state, canvas, clientX) {
+function aimAtPointer(state, canvas, clientX) {
   const bounds = canvas.getBoundingClientRect()
   const viewport = courtViewport(bounds.width, bounds.height)
   if (viewport.scale === 0) return
@@ -20,9 +22,36 @@ function readStats(state) {
     returns: state.returns,
     playerScore: state.match?.playerScore,
     cpuScore: state.match?.cpuScore,
+    pointWinner: state.match?.pointWinner,
+    rally: state.match?.rally,
     winner: state.match?.winner,
     message: state.message,
   }
+}
+
+function MatchScore({ player, partner, stats, difficulty }) {
+  const matchPoint = !stats.winner && Math.max(stats.playerScore, stats.cpuScore) >= MATCH_TARGET - 1 &&
+    stats.playerScore !== stats.cpuScore
+
+  return (
+    <div className="match-scoreboard">
+      <dl className="match-score" aria-label="Match score" data-point={stats.pointWinner}>
+        <div className="match-side match-side--player" style={{ '--player-accent': player.accent }}>
+          <img src={player.image} alt="" />
+          <dt>You</dt>
+          <dd>{stats.playerScore}</dd>
+        </div>
+        <div className="match-side match-side--cpu" style={{ '--player-accent': partner?.accent }}>
+          <dt>CPU</dt>
+          <dd>{stats.cpuScore}</dd>
+          {partner && <img src={partner.image} alt="" />}
+        </div>
+      </dl>
+      <p className="match-score-note">
+        {matchPoint ? (stats.playerScore > stats.cpuScore ? 'Your match point' : 'CPU match point') : `${difficulty} CPU`}
+      </p>
+    </div>
+  )
 }
 
 export default function Practice({
@@ -36,39 +65,82 @@ export default function Practice({
   const game = useRef(null)
   if (!game.current) game.current = makeGame()
   const keys = useRef(new Set())
+  const mouseAim = useRef(null)
+  const [aimLane, setAimLane] = useState(null)
   const [stats, setStats] = useState(() => readStats(game.current))
   const [hasCanvas, setHasCanvas] = useState(true)
+
+  function startMouseAim(clientX) {
+    mouseAim.current = { clientX, delta: 0, lane: 'Center' }
+    setAimLane('Center')
+  }
+
+  function steerMouseAim(canvas, pixels) {
+    const aim = mouseAim.current
+    aim.delta += pixels
+    const { scale } = courtViewport(canvas.clientWidth, canvas.clientHeight)
+    const threshold = aimDeadZone * scale
+    const lane = aim.delta < -threshold ? 'Left' : aim.delta > threshold ? 'Right' : 'Center'
+    if (lane === aim.lane) return
+    aim.lane = lane
+    setAimLane(lane)
+  }
+
+  function cancelMouseAim() {
+    mouseAim.current = null
+    setAimLane(null)
+  }
+
+  function finishMouseAim() {
+    const aim = mouseAim.current
+    if (!aim) return
+    swing(game.current, shotLanes[aim.lane])
+    cancelMouseAim()
+  }
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     canvas.focus({ preventScroll: true })
-    if (!fullscreen) return
+    cancelMouseAim()
+
+    function ownsMouseLock() {
+      return document.pointerLockElement?.contains(canvas)
+    }
 
     function moveMouse(event) {
+      if (!ownsMouseLock()) return
+      if (mouseAim.current) {
+        steerMouseAim(canvas, event.movementX)
+        return
+      }
+      const { scale } = courtViewport(canvas.clientWidth, canvas.clientHeight)
+      if (scale === 0) return
+      const viewDelta = event.movementX / scale
       const state = game.current
-      if (document.pointerLockElement) {
-        const { scale } = courtViewport(canvas.clientWidth, canvas.clientHeight)
-        if (scale === 0) return
-        const viewDelta = event.movementX / scale
-        movePaddle(state, state.paddleX + paddleXAt(VIEW_WIDTH / 2 + viewDelta))
-      } else {
-        aimAtMouse(state, canvas, event.clientX)
+      movePaddle(state, state.paddleX + paddleXAt(VIEW_WIDTH / 2 + viewDelta))
+    }
+
+    function pressMouse(event) {
+      if (ownsMouseLock() && event.button === 0) {
+        event.preventDefault()
+        startMouseAim(event.clientX)
       }
     }
 
-    function swingMouse(event) {
-      if (document.pointerLockElement && event.button === 0) {
-        event.preventDefault()
-        swing(game.current)
-      }
+    function releaseMouse(event) {
+      if (ownsMouseLock() && event.button === 0) finishMouseAim()
     }
 
     document.addEventListener('mousemove', moveMouse)
-    document.addEventListener('mousedown', swingMouse)
+    document.addEventListener('mousedown', pressMouse)
+    document.addEventListener('mouseup', releaseMouse)
+    window.addEventListener('blur', cancelMouseAim)
     return () => {
       document.removeEventListener('mousemove', moveMouse)
-      document.removeEventListener('mousedown', swingMouse)
+      document.removeEventListener('mousedown', pressMouse)
+      document.removeEventListener('mouseup', releaseMouse)
+      window.removeEventListener('blur', cancelMouseAim)
     }
   }, [fullscreen, mouseLocked])
 
@@ -134,6 +206,7 @@ export default function Practice({
 
       if (state.feeds !== published.feeds || state.returns !== published.returns ||
           state.match?.playerScore !== published.playerScore || state.match?.cpuScore !== published.cpuScore ||
+          state.match?.rally !== published.rally || state.match?.pointWinner !== published.pointWinner ||
           state.message !== published.message) {
         published = readStats(state)
         setStats(published)
@@ -152,16 +225,46 @@ export default function Practice({
     }
   }, [player, partner])
 
-  function moveWithPointer(event) {
-    if (!fullscreen || event.pointerType !== 'mouse') {
-      aimAtMouse(game.current, event.currentTarget, event.clientX)
+  function handlePointerMove(event) {
+    if (!event.isPrimary) return
+    const canvas = event.currentTarget
+    if (event.pointerType === 'mouse') {
+      if (document.pointerLockElement?.contains(canvas)) return
+      const aim = mouseAim.current
+      if (aim) {
+        steerMouseAim(canvas, event.clientX - aim.clientX)
+        aim.clientX = event.clientX
+        return
+      }
+    }
+    aimAtPointer(game.current, canvas, event.clientX)
+  }
+
+  function handlePointerDown(event) {
+    if (!event.isPrimary || event.button !== 0) return
+    const canvas = event.currentTarget
+    if (event.pointerType === 'mouse' && document.pointerLockElement?.contains(canvas)) return
+    canvas.focus({ preventScroll: true })
+    aimAtPointer(game.current, canvas, event.clientX)
+    if (event.pointerType === 'mouse') {
+      canvas.setPointerCapture(event.pointerId)
+      startMouseAim(event.clientX)
+    } else if (event.pointerType !== 'touch') {
+      swing(game.current)
     }
   }
 
-  function swingWithPointer(event) {
-    if (event.button !== 0) return
-    event.currentTarget.focus({ preventScroll: true })
-    aimAtMouse(game.current, event.currentTarget, event.clientX)
+  function handlePointerUp(event) {
+    if (!event.isPrimary || event.button !== 0) return
+    if (event.pointerType === 'mouse') {
+      if (!document.pointerLockElement?.contains(event.currentTarget) && mouseAim.current) {
+        steerMouseAim(event.currentTarget, event.clientX - mouseAim.current.clientX)
+        finishMouseAim()
+      }
+      return
+    }
+    if (event.pointerType !== 'touch') return
+    aimAtPointer(game.current, event.currentTarget, event.clientX)
     swing(game.current)
   }
 
@@ -178,6 +281,7 @@ export default function Practice({
 
   function resetGame() {
     keys.current.clear()
+    cancelMouseAim()
     game.current = makeGame()
     setStats(readStats(game.current))
     canvasRef.current.focus({ preventScroll: true })
@@ -193,7 +297,7 @@ export default function Practice({
 
   return (
     <section
-      className="practice"
+      className={match ? 'practice practice--match' : 'practice'}
       aria-labelledby="practice-title"
       onKeyDown={exitViewportFullscreen}
     >
@@ -212,35 +316,40 @@ export default function Practice({
               tabIndex={0}
               aria-label={match ? 'CPU match table' : 'Practice table'}
               aria-describedby="practice-controls"
-              onPointerMove={moveWithPointer}
-              onPointerDown={swingWithPointer}
+              onPointerMove={handlePointerMove}
+              onPointerDown={handlePointerDown}
+              onPointerUp={handlePointerUp}
+              onLostPointerCapture={event => {
+                if (event.pointerType === 'mouse') cancelMouseAim()
+              }}
               onKeyDown={handleKeyDown}
               onKeyUp={(event) => keys.current.delete(event.key)}
               onBlur={() => keys.current.clear()}
             />
             <canvas ref={worldRef} className="practice-world" aria-hidden="true" />
-            <dl className="practice-stats" aria-label={match ? 'Match score' : 'Practice stats'}>
-              {match ? (
-                <>
-                  <div><dt>You</dt><dd>{stats.playerScore}</dd></div>
-                  <div><dt>CPU</dt><dd>{stats.cpuScore}</dd></div>
-                </>
-              ) : (
-                <>
-                  <div><dt>Feeds</dt><dd>{stats.feeds}</dd></div>
-                  <div><dt>Returns</dt><dd>{stats.returns}</dd></div>
-                </>
-              )}
-            </dl>
+            {match ? (
+              <MatchScore player={player} partner={partner} stats={stats} difficulty={difficulty} />
+            ) : (
+              <dl className="practice-stats" aria-label="Practice stats">
+                <div><dt>Feeds</dt><dd>{stats.feeds}</dd></div>
+                <div><dt>Returns</dt><dd>{stats.returns}</dd></div>
+              </dl>
+            )}
+            {aimLane && <output className="practice-shot-aim">Aim: {aimLane}</output>}
           </div>
           <footer className="practice-footer">
-            <p className="practice-message" role="status">{stats.message}</p>
+            <p className="practice-message" role="status" data-point={stats.pointWinner}>
+              {stats.message}
+              {stats.winner && <span className="practice-result-score">{stats.playerScore}–{stats.cpuScore}</span>}
+              {!stats.winner && stats.rally >= 2 && <span className="practice-rally">{stats.rally} returns</span>}
+            </p>
             <div className="practice-toolbar">
               <p id="practice-controls" className="practice-controls">
-                <span><kbd>← →</kbd> or mouse to move sideways</span>
-                <span><kbd>Space</kbd> or click to swing</span>
+                <span className="practice-desktop-controls"><kbd>← →</kbd> or mouse to move</span>
+                <span className="practice-desktop-controls"><kbd>Space</kbd> or click to swing. Hold and drag to aim.</span>
+                <span className="practice-touch-controls">Drag to aim, release to swing</span>
                 {mouseLocked && <span><kbd>Esc</kbd> releases the mouse</span>}
-                {match && <span>{difficulty} CPU · First to {MATCH_TARGET}, win by 2</span>}
+                {match && <span>First to {MATCH_TARGET}, win by 2</span>}
               </p>
               <div className="practice-actions">
                 {fullscreen && !mouseLocked && onLockMouse && (
@@ -253,7 +362,7 @@ export default function Practice({
                 >
                   {fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
                 </button>
-                <button type="button" className="club-button" onClick={resetGame}>
+                <button type="button" className={stats.winner ? 'practice-start' : 'club-button'} onClick={resetGame}>
                   {match ? (stats.winner ? 'Play again' : 'Restart match') : 'Reset practice'}
                 </button>
               </div>

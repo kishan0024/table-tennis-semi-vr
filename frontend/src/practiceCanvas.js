@@ -1,5 +1,6 @@
-import { COURT, SWING_DURATION } from './practicePhysics.js'
-import { drawShotTrail } from './practiceEffects.js'
+import { COURT, swingCue } from './practicePhysics.js'
+import { CUE_RADIUS, contactColor, drawShotTrail, impactRing } from './practiceEffects.js'
+import { racketPose } from './practiceStrokes.js'
 
 export const VIEW_WIDTH = 1000
 export const VIEW_HEIGHT = 600
@@ -15,7 +16,10 @@ export const COURT_VIEW = {
 }
 
 export function courtViewport(width, height) {
-  const scale = Math.min(width / VIEW_WIDTH, height / VIEW_HEIGHT)
+  // Narrow portrait screens can crop the sidelines while keeping the full table in view.
+  const portraitCrop = height ? Math.max(0, Math.min(1, (0.75 - width / height) / 0.2)) : 0
+  const visibleWidth = VIEW_WIDTH - 150 * portraitCrop
+  const scale = Math.min(width / visibleWidth, height / VIEW_HEIGHT)
   return {
     scale,
     left: (width - VIEW_WIDTH * scale) / 2,
@@ -223,14 +227,15 @@ function drawNet(ctx) {
   }
 }
 
-function drawPaddle(ctx, x, y, z, color, swingTime = 0) {
+function drawPaddle(ctx, { x, y, z, yaw, roll }, color, facing) {
   const p = project(x, y, z)
   const rx = paddleRadiusX * horizontalScale
   const ry = paddleRadiusY * verticalScale
   ctx.save()
   ctx.translate(p.x, p.y)
   ctx.scale(p.scale, p.scale)
-  ctx.rotate(-0.28 + Math.sin(Math.PI * swingTime / SWING_DURATION) * 0.52)
+  ctx.rotate(-facing * roll)
+  ctx.scale(Math.cos(yaw), 1)
   ctx.fillStyle = '#342725'
   ctx.fillRect(-7, 12, 14, 32)
   ctx.fillStyle = '#e3a76e'
@@ -241,7 +246,18 @@ function drawPaddle(ctx, x, y, z, color, swingTime = 0) {
   ctx.restore()
 }
 
-function drawBall(ctx, ball) {
+function ring(ctx, x, y, radius, color, opacity, width) {
+  ctx.save()
+  ctx.globalAlpha = opacity
+  ctx.beginPath()
+  ctx.arc(x, y, radius, 0, Math.PI * 2)
+  ctx.strokeStyle = color
+  ctx.lineWidth = width
+  ctx.stroke()
+  ctx.restore()
+}
+
+function drawBall(ctx, ball, cue) {
   ctx.save()
   drawShotTrail(ball, (x, y, z, size, color, opacity) => {
     const spark = project(x, y, z)
@@ -252,6 +268,11 @@ function drawBall(ctx, ball) {
   ctx.restore()
   const p = project(ball.x, ball.y, ball.z)
   const radius = Math.max(4.5, ballRadius * 210 * p.scale)
+  if (cue) {
+    const ringRadius = Math.max(11, CUE_RADIUS * verticalScale * p.scale)
+    ring(ctx, p.x, p.y, ringRadius, '#102023', 0.9, 7)
+    ring(ctx, p.x, p.y, ringRadius, contactColor(cue), 1, 4.5)
+  }
   ellipse(ctx, p.x, p.y, radius + 1, radius + 1, '#102023')
   ellipse(ctx, p.x, p.y, radius, radius, ball.contact === 'perfect' ? '#ffcf62' : '#fff9d9')
   ellipse(ctx, p.x - radius * 0.24, p.y - radius * 0.28, radius * 0.43, radius * 0.40, '#ffffff')
@@ -262,7 +283,9 @@ export function createCourtBackdrop(width, height) {
   backdrop.width = width
   backdrop.height = height
   const ctx = backdrop.getContext('2d', { alpha: false })
-  ctx.setTransform(width / VIEW_WIDTH, 0, 0, height / VIEW_HEIGHT, 0, 0)
+  const { scale, left } = courtViewport(width, height)
+  const backdropScale = Math.max(width / VIEW_WIDTH, scale)
+  ctx.setTransform(backdropScale, 0, 0, height / VIEW_HEIGHT, Math.min(0, left), 0)
   drawVenue(ctx)
   return backdrop
 }
@@ -289,10 +312,16 @@ export function paintPractice(ctx, backdrop, viewport, state, player, partner) {
     ctx.lineWidth = 2
     ctx.stroke()
   }
-  const cpu = state.match?.cpu
-  drawPaddle(ctx, cpu?.x ?? 0, cpu?.y ?? 0.41, COURT.cpuPaddleZ, partner?.accent ?? '#ae4736', cpu?.swingTime)
+  const opponent = state.match?.cpu ?? state.feeder
+  drawPaddle(ctx, racketPose(opponent.x, opponent.y, COURT.cpuPaddleZ, 1, opponent), partner?.accent ?? '#ae4736', 1)
   if (ball && ball.z < 0) drawBall(ctx, ball)
   drawNet(ctx)
-  drawPaddle(ctx, state.paddleX, state.paddleY, paddleZ, player.accent, state.swingTime)
-  if (ball && ball.z >= 0) drawBall(ctx, ball)
+  drawPaddle(ctx, racketPose(state.paddleX, state.paddleY, paddleZ, -1, state), player.accent, -1)
+  if (ball && ball.z >= 0) drawBall(ctx, ball, swingCue(state))
+  if (state.impact) {
+    const { x, y, z } = state.impact
+    const p = project(x, y, z)
+    const { radius, color, opacity } = impactRing(state.impact)
+    ring(ctx, p.x, p.y, radius * verticalScale * p.scale, color, opacity, 2)
+  }
 }

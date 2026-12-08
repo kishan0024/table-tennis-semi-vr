@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { COURT_VIEW, VIEW_HEIGHT, VIEW_WIDTH } from './practiceCanvas.js'
-import { COURT } from './practicePhysics.js'
-import { MAX_TRAIL_PARTICLES, drawShotTrail } from './practiceEffects.js'
+import { COURT, swingCue } from './practicePhysics.js'
+import { CUE_RADIUS, MAX_TRAIL_PARTICLES, contactColor, drawShotTrail, impactRing } from './practiceEffects.js'
 import { createPracticePlayers, PLAYER_DEPTH, PRACTICE_FLOOR } from './practicePlayers.js'
 
 const { horizontalScale, verticalScale, depthScale, cameraHeight, horizon } = COURT_VIEW
@@ -133,6 +133,21 @@ export function createPracticeScene(canvas, player, partner) {
   bounce.rotation.x = -Math.PI / 2
   scene.add(bounce)
 
+  function ballRing(innerRadius, opacity) {
+    const mesh = new THREE.Mesh(new THREE.RingGeometry(innerRadius, 1, 32),
+      new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity }))
+    scene.add(mesh)
+    return mesh
+  }
+
+  const cueBorder = ballRing(0.73, 0.9)
+  cueBorder.material.color.set('#102023')
+  cueBorder.scale.setScalar(CUE_RADIUS * 1.07)
+  const cueRing = ballRing(0.8, 1)
+  cueRing.scale.setScalar(CUE_RADIUS)
+  cueRing.renderOrder = 1
+  const strikeRing = ballRing(0.89, 1)
+
   const cast = createPracticePlayers(scene, player, partner, widthScale)
 
   return {
@@ -159,6 +174,24 @@ export function createPracticeScene(canvas, player, partner) {
         ball.material.color.set(state.ball.contact === 'perfect' ? '#ffcf62' : '#fff1cc')
         ballShadow.position.set(ball.position.x, 0.003, z)
         ballShadow.material.opacity = THREE.MathUtils.clamp(0.69 - y * 0.4, 0.25, 0.69)
+      }
+      const cue = swingCue(state)
+      cueRing.visible = Boolean(cue)
+      cueBorder.visible = cueRing.visible
+      if (cue) {
+        cueRing.position.copy(ball.position)
+        cueRing.position.z += 0.02
+        cueBorder.position.copy(cueRing.position)
+        cueRing.material.color.set(contactColor(cue))
+      }
+      strikeRing.visible = Boolean(state.impact)
+      if (state.impact) {
+        const { x, y, z } = state.impact
+        const { radius, color, opacity } = impactRing(state.impact)
+        strikeRing.position.set(x * widthScale, y, z + 0.025)
+        strikeRing.scale.setScalar(radius)
+        strikeRing.material.color.set(color)
+        strikeRing.material.opacity = opacity
       }
       particleIndex = 0
       drawShotTrail(state.ball, drawParticle)

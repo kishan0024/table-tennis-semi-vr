@@ -1,6 +1,27 @@
-import { GRAVITY } from './practicePhysics.js'
+import { GRAVITY, IMPACT_DURATION } from './practicePhysics.js'
 
 export const MAX_TRAIL_PARTICLES = 16
+export const CUE_RADIUS = 0.095
+
+const contactColors = {
+  perfect: '#ffd46e',
+  good: '#d4f7ff',
+  weak: '#f1c4a5',
+  outOfReach: '#ff927c',
+}
+
+export function contactColor(contact) {
+  return contactColors[contact]
+}
+
+export function impactRing(impact) {
+  const remaining = impact.time / IMPACT_DURATION
+  return {
+    radius: 0.06 + (1 - remaining) * (impact.contact === 'perfect' ? 0.2 : 0.12),
+    color: contactColor(impact.contact),
+    opacity: remaining ** 2 * 0.92,
+  }
+}
 
 const trails = {
   perfect: { count: MAX_TRAIL_PARTICLES, spacing: 0.011, size: 0.055, spread: 0.14, colors: ['#ffe27d', '#ff9a25', '#ff5020'] },
@@ -12,7 +33,8 @@ export function drawShotTrail(ball, drawParticle) {
   const trail = trails[ball?.contact]
   if (!trail || ball.netHit) return
 
-  const count = Math.min(trail.count, Math.floor(ball.shotAge / trail.spacing))
+  const ageSinceBounce = ball.shotAge - (ball.trailStartAge ?? 0)
+  const count = Math.min(trail.count, Math.floor(ageSinceBounce / trail.spacing))
   for (let i = count; i > 0; i--) {
     const age = i * trail.spacing
     const fade = 1 - i / (trail.count + 1)

@@ -41,6 +41,20 @@
 
 .practice-stage .practice-world { pointer-events: none; }
 
+.practice-shot-aim {
+  position: absolute;
+  top: max(5.5rem, calc(env(safe-area-inset-top) + 4.5rem));
+  left: 50%;
+  padding: .25rem .7rem;
+  border: 1px solid var(--ink);
+  border-radius: .4rem;
+  color: var(--ink);
+  background: var(--gold);
+  font: 800 .82rem var(--display);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
 .practice-stats {
   position: absolute;
   top: max(var(--hud-gap), env(safe-area-inset-top));
@@ -87,6 +101,74 @@
   font-variant-numeric: tabular-nums;
 }
 
+.match-scoreboard {
+  position: absolute;
+  top: max(var(--hud-gap), env(safe-area-inset-top));
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.match-score {
+  display: flex;
+  margin: 0;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: .55rem;
+  color: var(--paper);
+  background: var(--forest);
+  box-shadow: 0 3px var(--ink), 0 5px 15px #162f2945;
+}
+
+.match-side {
+  display: flex;
+  align-items: center;
+  gap: clamp(.35rem, 1vw, .75rem);
+  padding: .3rem clamp(.45rem, 1.2vw, .8rem);
+  transition: background-color .18s;
+}
+
+.match-side--cpu { border-left: 1px solid #fff7e25e; }
+.match-score[data-point="player"] .match-side--player { background-color: #267457; }
+.match-score[data-point="cpu"] .match-side--cpu { background-color: var(--red); }
+
+.match-side img {
+  width: clamp(1.6rem, 4vmin, 2.25rem);
+  aspect-ratio: 1;
+  border: 1px solid #fff7e288;
+  border-radius: .25rem;
+  object-fit: cover;
+  object-position: 50% 16%;
+  background-color: var(--player-accent, var(--ink));
+}
+
+.match-side dt {
+  font: 800 clamp(.7rem, 1.6vw, .91rem) var(--display);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.match-side dd {
+  min-width: 2ch;
+  margin: 0;
+  color: var(--gold);
+  text-align: center;
+  font: 800 clamp(1.3rem, 3.8vmin, 2.15rem)/1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+
+.match-score-note {
+  margin: .2rem 0 0;
+  padding: .22rem .65rem;
+  border-radius: 0 0 .4rem .4rem;
+  color: var(--ink);
+  background: var(--gold);
+  font: 800 .72rem var(--display);
+  white-space: nowrap;
+}
+
 .practice-footer {
   position: absolute;
   inset-inline: max(var(--hud-gap), env(safe-area-inset-left)) max(var(--hud-gap), env(safe-area-inset-right));
@@ -114,6 +196,26 @@
   font-weight: 800;
 }
 
+.practice--match .practice-message {
+  border-color: #fff7e27a;
+  color: var(--paper);
+  background: var(--forest);
+  box-shadow: 0 2px 8px #162f2959;
+}
+
+.practice--match .practice-message[data-point="player"] { background: #1e674b; }
+.practice--match .practice-message[data-point="cpu"] { background: var(--red); }
+
+.practice-rally,
+.practice-result-score {
+  display: inline-block;
+  margin-inline-start: .45rem;
+  padding-inline-start: .45rem;
+  border-inline-start: 1px solid currentColor;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .practice-toolbar,
 .practice-actions,
 .practice-controls {
@@ -126,7 +228,9 @@
 
 .practice-toolbar { justify-content: space-between; }
 .practice-actions button { pointer-events: auto; }
+.practice-actions .practice-start { padding: .45rem .75rem; }
 .practice-controls span { white-space: nowrap; }
+.practice-controls .practice-touch-controls { display: none; }
 .practice-controls kbd {
   display: inline-block;
   padding: .1rem .25rem;
@@ -144,4 +248,25 @@
   }
 
   .practice-toolbar { justify-content: center; }
+  .match-scoreboard {
+    right: max(var(--hud-gap), env(safe-area-inset-right));
+    left: auto;
+    transform: none;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .practice-controls .practice-desktop-controls { display: none; }
+  .practice-controls .practice-touch-controls { display: inline; }
+
+  .practice-header button,
+  .practice-actions button { min-height: 44px; }
+}
+
+@media (max-aspect-ratio: 3/4) and (min-height: 620px) {
+  .practice--match .practice-message { margin-bottom: min(13vh, 7rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .match-side { transition: none; }
 }
