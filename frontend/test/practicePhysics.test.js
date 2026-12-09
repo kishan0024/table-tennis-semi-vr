@@ -214,6 +214,52 @@ test('legal Hard CPU returns stay inside the paddle travel range at the ideal hi
   assert.ok(state.match.winner)
 })
 
+test('Extreme beats early center shots but can be beaten with timed returns', () => {
+  function play(difficulty, { swingDepth, reactionDelay, maxAimError, aimForCorners = false }) {
+    const state = createMatch(difficulty)
+    let lastIncoming
+    let lastHitter
+    let incomingShots = 0
+    let reactionTime = 0
+    let swung = false
+    for (let frame = 0; frame < 360 / STEP && !state.match.winner; frame++) {
+      const ball = state.ball
+      if (ball?.hitter === 'cpu' && !ball.netHit) {
+        if (ball !== lastIncoming || lastHitter !== 'cpu') {
+          incomingShots += 1
+          reactionTime = 0
+          swung = false
+        }
+        reactionTime += STEP
+        if (reactionTime >= reactionDelay) {
+          const timeToPaddle = Math.max(0, (COURT.paddleZ - ball.z) / ball.vz)
+          const aimError = Math.sin(incomingShots * 2.3) * maxAimError
+          const offset = ball.x + ball.vx * timeToPaddle + aimError - state.paddleX
+          const movement = Math.max(-2.4 * STEP, Math.min(2.4 * STEP, offset))
+          movePaddle(state, state.paddleX + movement)
+        }
+        if (!swung && ball.z >= swingDepth) {
+          const corner = state.match.cpu.x >= 0 ? -0.72 : 0.72
+          swing(state, aimForCorners ? corner : 0)
+          swung = true
+        }
+      }
+      lastIncoming = ball
+      lastHitter = ball?.hitter
+      stepPractice(state)
+    }
+    return state.match
+  }
+
+  const earlyCenter = { swingDepth: 1.11, reactionDelay: 0.13, maxAimError: 0.04 }
+  const lateCorners = { swingDepth: 1.52, reactionDelay: 0.16, maxAimError: 0.03, aimForCorners: true }
+  assert.equal(play('Hard', earlyCenter).winner, 'player')
+  assert.equal(play('Extreme', earlyCenter).winner, 'cpu')
+  const closeMatch = play('Extreme', lateCorners)
+  assert.equal(closeMatch.winner, 'player')
+  assert.ok(closeMatch.cpuScore >= 5)
+})
+
 test('the match continues at 11–10 and stops serving when a side wins by two', () => {
   const state = createMatch()
   state.match.playerScore = 10

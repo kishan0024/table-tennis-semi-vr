@@ -35,7 +35,7 @@ export default function Landing() {
           </article>
           <article className="landing-mode">
             <h3>Match vs CPU</h3>
-            <p>Choose Easy, Normal, or Hard. Reach 11 points with a two-point lead to win.</p>
+            <p>Choose Easy, Normal, Hard, or Extreme. Reach 11 points with a two-point lead to win.</p>
             <a className="club-button" href="#match">Set up a match</a>
           </article>
         </div>

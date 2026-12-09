@@ -31,6 +31,11 @@ const cpuProfiles = {
   Easy: { reaction: 0.25, movement: 1.25, error: 1.28, reach: 0.27, pace: 2.85, width: 0.76 },
   Normal: { reaction: 0.19, movement: 1.75, error: 1, reach: 0.32, pace: 3.25, width: 1 },
   Hard: { reaction: 0.12, movement: 2.55, error: 0.96, reach: 0.37, pace: 3.55, width: 1.27 },
+  Extreme: {
+    reaction: 0.08, movement: 3.15, error: 0.8, reach: 0.37, pace: 4.15, width: 1,
+    smashDelay: 0.17, smashReachPenalty: 0.17, attackOpenCourt: true,
+    playerReach: 0.34, returnDistance: 0.35, playerTimingPenalty: 0.50, returnBuffer: 0.10,
+  },
 }
 export const CPU_DIFFICULTIES = Object.keys(cpuProfiles)
 const {
@@ -108,26 +113,32 @@ function recordContact(paddle, ball) {
   paddle.strokeContact = { x: ball.x, y: ball.y, z: ball.z, timeLeft: paddle.swingTime }
 }
 
-function returnDepth(ball) {
-  return Math.abs(ball.z - paddleZ) / swingDistance
+function returnDepth(state, ball) {
+  const distance = state.match?.profile.returnDistance ?? swingDistance
+  return Math.abs(ball.z - paddleZ) / distance
 }
 
-function isReturnable(ball) {
-  return ball?.hitter === 'cpu' && !ball.netHit && ball.bounced && returnDepth(ball) <= 1
+function isReturnable(state, ball) {
+  return ball?.hitter === 'cpu' && !ball.netHit && ball.bounced && returnDepth(state, ball) <= 1
 }
 
-function contactQuality(offsetX, depth) {
-  return 1 - Math.abs(offsetX) * 0.75 - depth * 0.35
+function playerOffset(state, ball) {
+  return (ball.x - state.paddleX) / (state.match?.profile.playerReach ?? reachX)
+}
+
+function contactQuality(state, offsetX, depth) {
+  const timingPenalty = state.match?.profile.playerTimingPenalty ?? 0.35
+  return 1 - Math.abs(offsetX) * 0.75 - depth * timingPenalty
 }
 
 export function swingCue(state) {
   const { ball } = state
-  if (!isReturnable(ball) || state.swingTime > 0) return null
+  if (!isReturnable(state, ball) || state.swingTime > 0) return null
 
-  const offsetX = (ball.x - state.paddleX) / reachX
+  const offsetX = playerOffset(state, ball)
   if (Math.abs(offsetX) > 1) return 'outOfReach'
 
-  const quality = contactQuality(offsetX, returnDepth(ball))
+  const quality = contactQuality(state, offsetX, returnDepth(state, ball))
   if (quality >= 0.80) return 'perfect'
   return quality < 0.30 ? 'weak' : 'good'
 }
@@ -166,11 +177,11 @@ function launchFeed(state, onContact) {
 }
 
 function tryReturn(state, ball, depth, onContact) {
-  const offsetX = (ball.x - state.paddleX) / reachX
+  const offsetX = playerOffset(state, ball)
   const faceOffset = Math.abs(offsetX)
   if (faceOffset > 1) return
 
-  const quality = contactQuality(offsetX, depth)
+  const quality = contactQuality(state, offsetX, depth)
   const perfect = quality >= 0.80
   const weak = quality < 0.30
   const smash = perfect && Boolean(state.match)
@@ -203,7 +214,7 @@ function updateCPU(state, ball, dt, onContact) {
 
   const receiving = ball?.hitter === 'player' && !ball.netHit
   const fastShot = ball?.contact === 'perfect'
-  const reacting = receiving && ball.shotAge >= profile.reaction + (fastShot ? 0.14 : 0)
+  const reacting = receiving && ball.shotAge >= profile.reaction + (fastShot ? (profile.smashDelay ?? 0.14) : 0)
   const error = cpuAimErrors[(cpu.attempts - 1) % cpuAimErrors.length] ?? 0
   const readyX = cpu.swingTime > 0 ? cpu.x : 0
   const interceptX = reacting ? ball.x + ball.vx * Math.max(0, (cpuPaddleZ - ball.z) / ball.vz) : readyX
@@ -216,17 +227,21 @@ function updateCPU(state, ball, dt, onContact) {
   if (!reacting || !ball.bounced || ball.z > cpuPaddleZ + 0.16 ||
       ball.z < cpuPaddleZ - 0.35 || cpu.swingTime > 0) return
   const offset = Math.abs(ball.x - cpu.x)
-  const reach = profile.reach - (fastShot ? 0.14 : 0)
+  const reach = profile.reach - (fastShot ? (profile.smashReachPenalty ?? 0.14) : 0)
   if (offset > reach) return
 
   const weak = offset > reach * 0.86
-  const lane = feeds[(state.feeds + cpu.attempts) % feeds.length]
-  const targetZ = weak ? -ballRadius : lane.bounceZ
+  const laneIndex = (state.feeds + cpu.attempts) % feeds.length
+  const lane = feeds[laneIndex]
+  const attack = profile.attackOpenCourt && !weak
+  const targetZ = weak ? -ballRadius : attack ? 1.10 + 0.08 * laneIndex : lane.bounceZ
   const targetHeight = weak ? (ballRadius + netHeight) / 2 : ballRadius
   const flight = (targetZ - ball.z) / profile.pace
   const laneX = lane.x * profile.width
   // Keep even a wide legal return within the player's lateral travel at the racket plane.
-  const atPaddle = ball.x + (laneX - ball.x) * (paddleZ - ball.z) / (targetZ - ball.z)
+  const atPaddle = attack
+    ? (state.paddleX > 0 ? -1 : 1) * (laneIndex % 3 === 0 ? 0.74 : 0.9)
+    : ball.x + (laneX - ball.x) * (paddleZ - ball.z) / (targetZ - ball.z)
   const playableX = clamp(atPaddle, -paddleLimit, paddleLimit)
   const bounceX = ball.x + (playableX - ball.x) * (targetZ - ball.z) / (paddleZ - ball.z)
   aimShot(ball, bounceX, targetHeight, targetZ, flight)
@@ -367,10 +382,10 @@ export function stepPractice(state, dt = STEP, onContact) {
     ball.trailStartAge = ball.shotAge
   }
 
-  if (isReturnable(ball)) {
+  if (isReturnable(state, ball)) {
     state.message = 'Swing as the ball reaches your racket!'
-    const contactWindow = state.match ? matchReturnBuffer : SWING_DURATION
-    if (state.swingTime > SWING_DURATION - contactWindow) tryReturn(state, ball, returnDepth(ball), onContact)
+    const contactWindow = state.match ? (state.match.profile.returnBuffer ?? matchReturnBuffer) : SWING_DURATION
+    if (state.swingTime > SWING_DURATION - contactWindow) tryReturn(state, ball, returnDepth(state, ball), onContact)
   }
   if (state.match) updateCPU(state, ball, dt, onContact)
 
