@@ -8,6 +8,7 @@ import (
 
 func routes(frontend fs.FS) http.Handler {
 	mux := http.NewServeMux()
+	mux.Handle("GET /api/online", newOnlineHub())
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]string{"status": "ok"})
 	})

@@ -6,7 +6,7 @@ export default function Landing() {
       <section className="landing-hero" aria-labelledby="landing-title">
         <div className="landing-intro">
           <h1 id="landing-title">Own the <span>table.</span></h1>
-          <p>Pick your player and step onto the court. Find your rhythm in practice or play the CPU in a race to 11.</p>
+          <p>Pick your player and step onto the court. Practice, play the CPU, or challenge a friend.</p>
           <div className="landing-actions">
             <a className="practice-start" href="#players">Pick your player</a>
             <a className="landing-text-link" href="#modes">Explore game modes</a>
@@ -37,6 +37,11 @@ export default function Landing() {
             <h3>Match vs CPU</h3>
             <p>Choose Easy, Normal, Hard, or Extreme. Reach 11 points with a two-point lead to win.</p>
             <a className="club-button" href="#match">Set up a match</a>
+          </article>
+          <article className="landing-mode">
+            <h3>1v1 Player</h3>
+            <p>Share a private room code and play a friend on another device.</p>
+            <a className="club-button" href="#online">Set up 1v1</a>
           </article>
         </div>
       </section>

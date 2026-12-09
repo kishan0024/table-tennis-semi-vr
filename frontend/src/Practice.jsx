@@ -8,12 +8,12 @@ const movementKeys = new Set(['ArrowLeft', 'ArrowRight'])
 const shotLanes = { Left: -0.72, Center: 0, Right: 0.72 }
 const aimDeadZone = 26
 
-function aimAtPointer(state, canvas, clientX) {
+function pointerPaddleX(canvas, clientX) {
   const bounds = canvas.getBoundingClientRect()
   const viewport = courtViewport(bounds.width, bounds.height)
   if (viewport.scale === 0) return
   const viewX = (clientX - bounds.left - viewport.left) / viewport.scale
-  movePaddle(state, paddleXAt(viewX))
+  return paddleXAt(viewX)
 }
 
 function readStats(state) {
@@ -56,9 +56,10 @@ function MatchScore({ player, partner, stats, difficulty }) {
 
 export default function Practice({
   mode, difficulty, player, partner, fullscreen, mouseLocked,
-  onContact, onLockMouse, onEnterFullscreen, onExitFullscreen, onBack,
+  onContact, onLockMouse, onEnterFullscreen, onExitFullscreen, onBack, online,
 }) {
   const match = mode === 'match'
+  const session = online?.session
   const makeGame = () => match ? createMatch(difficulty) : createPractice()
   const canvasRef = useRef(null)
   const worldRef = useRef(null)
@@ -69,6 +70,17 @@ export default function Practice({
   const [aimLane, setAimLane] = useState(null)
   const [stats, setStats] = useState(() => readStats(game.current))
   const [hasCanvas, setHasCanvas] = useState(true)
+
+  function setPaddle(x) {
+    if (x === undefined) return
+    if (session) session.move(x)
+    else movePaddle(game.current, x)
+  }
+
+  function takeSwing(target) {
+    if (session) session.swing(target)
+    else swing(game.current, target)
+  }
 
   function startMouseAim(clientX) {
     mouseAim.current = { clientX, delta: 0, lane: 'Center' }
@@ -94,7 +106,7 @@ export default function Practice({
   function finishMouseAim() {
     const aim = mouseAim.current
     if (!aim) return
-    swing(game.current, shotLanes[aim.lane])
+    takeSwing(shotLanes[aim.lane])
     cancelMouseAim()
   }
 
@@ -117,8 +129,7 @@ export default function Practice({
       const { scale } = courtViewport(canvas.clientWidth, canvas.clientHeight)
       if (scale === 0) return
       const viewDelta = event.movementX / scale
-      const state = game.current
-      movePaddle(state, state.paddleX + paddleXAt(VIEW_WIDTH / 2 + viewDelta))
+      setPaddle((session?.x() ?? game.current.paddleX) + paddleXAt(VIEW_WIDTH / 2 + viewDelta))
     }
 
     function pressMouse(event) {
@@ -142,7 +153,7 @@ export default function Practice({
       document.removeEventListener('mouseup', releaseMouse)
       window.removeEventListener('blur', cancelMouseAim)
     }
-  }, [fullscreen, mouseLocked])
+  }, [fullscreen, mouseLocked, session])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -193,21 +204,27 @@ export default function Practice({
     let frame
 
     function update(now) {
-      const state = game.current
+      let state = game.current
       const dt = previous === undefined ? 0 : Math.min((now - previous) / 1000, 0.1)
-      elapsed += dt
       previous = now
       const horizontal = Number(keys.current.has('ArrowRight')) - Number(keys.current.has('ArrowLeft'))
-      while (elapsed >= STEP) {
-        if (horizontal) movePaddle(state, state.paddleX + horizontal * 2.4 * STEP)
-        stepPractice(state, STEP, onContact)
-        elapsed -= STEP
+      if (session) {
+        if (horizontal) session.move(session.x() + horizontal * 2.4 * dt)
+        state = session.frame(now) ?? state
+        game.current = state
+      } else {
+        elapsed += dt
+        while (elapsed >= STEP) {
+          if (horizontal) movePaddle(state, state.paddleX + horizontal * 2.4 * STEP)
+          stepPractice(state, STEP, onContact)
+          elapsed -= STEP
+        }
       }
 
-      if (state.feeds !== published.feeds || state.returns !== published.returns ||
+      if (!session && (state.feeds !== published.feeds || state.returns !== published.returns ||
           state.match?.playerScore !== published.playerScore || state.match?.cpuScore !== published.cpuScore ||
           state.match?.rally !== published.rally || state.match?.pointWinner !== published.pointWinner ||
-          state.message !== published.message) {
+          state.message !== published.message)) {
         published = readStats(state)
         setStats(published)
       }
@@ -223,7 +240,7 @@ export default function Practice({
       worldCanvas.removeEventListener('webglcontextlost', useFallback)
       scene?.dispose()
     }
-  }, [player, partner, onContact])
+  }, [player, partner, onContact, session])
 
   function handlePointerMove(event) {
     if (!event.isPrimary) return
@@ -237,7 +254,7 @@ export default function Practice({
         return
       }
     }
-    aimAtPointer(game.current, canvas, event.clientX)
+    setPaddle(pointerPaddleX(canvas, event.clientX))
   }
 
   function handlePointerDown(event) {
@@ -245,12 +262,12 @@ export default function Practice({
     const canvas = event.currentTarget
     if (event.pointerType === 'mouse' && document.pointerLockElement?.contains(canvas)) return
     canvas.focus({ preventScroll: true })
-    aimAtPointer(game.current, canvas, event.clientX)
+    setPaddle(pointerPaddleX(canvas, event.clientX))
     if (event.pointerType === 'mouse') {
       canvas.setPointerCapture(event.pointerId)
       startMouseAim(event.clientX)
     } else if (event.pointerType !== 'touch') {
-      swing(game.current)
+      takeSwing()
     }
   }
 
@@ -264,8 +281,8 @@ export default function Practice({
       return
     }
     if (event.pointerType !== 'touch') return
-    aimAtPointer(game.current, event.currentTarget, event.clientX)
-    swing(game.current)
+    setPaddle(pointerPaddleX(event.currentTarget, event.clientX))
+    takeSwing()
   }
 
   function handleKeyDown(event) {
@@ -275,7 +292,7 @@ export default function Practice({
     }
     if (event.code === 'Space') {
       event.preventDefault()
-      if (!event.repeat) swing(game.current)
+      if (!event.repeat) takeSwing()
     }
   }
 
@@ -297,13 +314,13 @@ export default function Practice({
 
   return (
     <section
-      className={match ? 'practice practice--match' : 'practice'}
+      className={match || online ? 'practice practice--match' : 'practice'}
       aria-labelledby="practice-title"
       onKeyDown={exitViewportFullscreen}
     >
       <header className="practice-header">
-        <h1 id="practice-title" className="practice-title">{match ? 'Match vs CPU' : 'Practice court'}</h1>
-        <button type="button" className="club-button" onClick={onBack}>← Players</button>
+        <h1 id="practice-title" className="practice-title">{online ? '1v1 Player' : match ? 'Match vs CPU' : 'Practice court'}</h1>
+        <button type="button" className="club-button" onClick={onBack}>{online ? 'Leave match' : '← Players'}</button>
       </header>
 
       {hasCanvas ? (
@@ -314,7 +331,7 @@ export default function Practice({
               width={VIEW_WIDTH}
               height={VIEW_HEIGHT}
               tabIndex={0}
-              aria-label={match ? 'CPU match table' : 'Practice table'}
+              aria-label={online ? '1v1 match table' : match ? 'CPU match table' : 'Practice table'}
               aria-describedby="practice-controls"
               onPointerMove={handlePointerMove}
               onPointerDown={handlePointerDown}
@@ -327,7 +344,7 @@ export default function Practice({
               onBlur={() => keys.current.clear()}
             />
             <canvas ref={worldRef} className="practice-world" aria-hidden="true" />
-            {match ? (
+            {online ? online.scoreboard : match ? (
               <MatchScore player={player} partner={partner} stats={stats} difficulty={difficulty} />
             ) : (
               <dl className="practice-stats" aria-label="Practice stats">
@@ -338,18 +355,18 @@ export default function Practice({
             {aimLane && <output className="practice-shot-aim">Aim: {aimLane}</output>}
           </div>
           <footer className="practice-footer">
-            <p className="practice-message" role="status" data-point={stats.pointWinner}>
+            {online ? online.message : <p className="practice-message" role="status" data-point={stats.pointWinner}>
               {stats.message}
               {stats.winner && <span className="practice-result-score">{stats.playerScore}–{stats.cpuScore}</span>}
               {!stats.winner && stats.rally >= 2 && <span className="practice-rally">{stats.rally} returns</span>}
-            </p>
+            </p>}
             <div className="practice-toolbar">
               <p id="practice-controls" className="practice-controls">
                 <span className="practice-desktop-controls"><kbd>← →</kbd> or mouse to move</span>
                 <span className="practice-desktop-controls"><kbd>Space</kbd> or click to swing. Hold and drag to aim.</span>
                 <span className="practice-touch-controls">Drag to aim, release to swing</span>
                 {mouseLocked && <span><kbd>Esc</kbd> releases the mouse</span>}
-                {match && <span>First to {MATCH_TARGET}, win by 2</span>}
+                {(match || online) && <span>First to {MATCH_TARGET}, win by 2</span>}
               </p>
               <div className="practice-actions">
                 {fullscreen && !mouseLocked && onLockMouse && (
@@ -362,9 +379,9 @@ export default function Practice({
                 >
                   {fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
                 </button>
-                <button type="button" className={stats.winner ? 'practice-start' : 'club-button'} onClick={resetGame}>
+                {online ? online.actions : <button type="button" className={stats.winner ? 'practice-start' : 'club-button'} onClick={resetGame}>
                   {match ? (stats.winner ? 'Play again' : 'Restart match') : 'Reset practice'}
-                </button>
+                </button>}
               </div>
             </div>
           </footer>

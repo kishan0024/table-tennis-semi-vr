@@ -2,10 +2,13 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPracticeAudio } from './practiceAudio.js'
 import { CPU_DIFFICULTIES } from './practicePhysics.js'
+import { readOnlineSeat } from './onlineSession.js'
 import Landing from './Landing.jsx'
 import './styles.css'
 
 const Practice = lazy(() => import('./Practice.jsx'))
+const Online = lazy(() => import('./Online.jsx'))
+const modeLabels = { practice: 'Start practice', match: 'Match vs CPU', online: '1v1 Player' }
 
 function App() {
   const shellRef = useRef(null)
@@ -17,12 +20,12 @@ function App() {
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [view, setView] = useState(() => window.location.hash)
-  const [mode, setMode] = useState(null)
+  const [mode, setMode] = useState(() => window.location.hash === '#online' && readOnlineSeat() ? 'online' : null)
   const [difficulty, setDifficulty] = useState('Normal')
   const [fullscreen, setFullscreen] = useState(null)
   const [mouseLocked, setMouseLocked] = useState(false)
-  const choosingPlayer = ['#players', '#practice', '#match'].includes(view)
-  const preferredMode = view === '#practice' ? 'practice' : 'match'
+  const choosingPlayer = ['#players', '#practice', '#match', '#online'].includes(view)
+  const preferredMode = view === '#practice' ? 'practice' : view === '#online' ? 'online' : 'match'
 
   useEffect(() => () => audio.dispose(), [audio])
 
@@ -135,7 +138,12 @@ function App() {
   function startGame(nextMode, event) {
     audio.enable()
     setMode(nextMode)
-    void enterFullscreen(event)
+    if (nextMode === 'online') {
+      window.history.replaceState(null, '', '#online')
+      setView('#online')
+    } else {
+      void enterFullscreen(event)
+    }
   }
 
   function goBack() {
@@ -163,7 +171,24 @@ function App() {
         </header>
       )}
 
-      {mode && selected ? (
+      {mode === 'online' && selected ? (
+        <Suspense fallback={<p className="court-loading" role="status">Loading 1v1 Player…</p>}>
+          <Online
+            player={selected}
+            avatars={avatars}
+            fullscreen={fullscreen}
+            mouseLocked={mouseLocked}
+            onContact={audio.play}
+            onLockMouse={canLockMouse ? lockMouse : undefined}
+            onEnterFullscreen={enterFullscreen}
+            onExitFullscreen={exitFullscreen}
+            onBack={() => {
+              goBack()
+              window.location.hash = 'modes'
+            }}
+          />
+        </Suspense>
+      ) : mode && selected ? (
         <Suspense fallback={<p className="court-loading" role="status">Loading the court…</p>}>
           <Practice
             mode={mode}
@@ -222,14 +247,14 @@ function App() {
                     </select>
                   </label>
                   <div className="play-buttons">
-                    {[preferredMode, preferredMode === 'practice' ? 'match' : 'practice'].map((gameMode) => (
+                    {[preferredMode, ...Object.keys(modeLabels).filter((item) => item !== preferredMode)].map((gameMode) => (
                       <button
                         key={gameMode}
                         type="button"
                         className={gameMode === preferredMode ? 'practice-start' : 'club-button'}
                         onClick={(event) => startGame(gameMode, event)}
                       >
-                        {gameMode === 'practice' ? 'Start practice' : 'Match vs CPU'}
+                        {modeLabels[gameMode]}
                       </button>
                     ))}
                   </div>
