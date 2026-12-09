@@ -258,9 +258,8 @@ export function createOnlineSession(publish, playContact) {
     send,
     leave() {
       const leavingSeat = seat
-      const sent = connection === 'connected' && send({ type: 'leave' })
       reset()
-      if (leavingSeat && !sent) deliverLeave(leavingSeat)
+      if (leavingSeat) deliverLeave(leavingSeat)
     },
     dispose() {
       stopped = true

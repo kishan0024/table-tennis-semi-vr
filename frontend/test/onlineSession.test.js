@@ -111,9 +111,19 @@ test('session stores a private seat, suppresses paused input, and resumes with i
   instances[1].receive({ type: 'state', state })
   instances[1].receive({ type: 'state', state: { ...state, match: { ...state.match, hits: 2, bounces: 1 } } })
   assert.deepEqual(audio, ['paddle', 'table'])
+  const resumed = instances[1]
+  const sentCount = resumed.sent.length
+  assert.equal(resumed.readyState, WebSocket.OPEN)
   session.leave()
-  assert.equal(instances[1].sent.at(-1).type, 'leave')
+  assert.equal(view.connection, 'offline')
   assert.equal(storage.has(onlineSessionKey), false)
+  assert.equal(resumed.sent.length, sentCount)
+  assert.equal(instances.length, 3)
+  const departure = instances[2]
+  departure.open()
+  assert.deepEqual(departure.sent, [{ type: 'leave', code: 'ABC234', token: 'private' }])
+  departure.receive({ type: 'left' })
+  assert.equal(departure.readyState, 3)
 })
 
 test('an open socket without pong responses enters reconnecting and stops accepting input', (t) => {
