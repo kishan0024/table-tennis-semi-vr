@@ -108,6 +108,7 @@ func TestOnlineCommandValidation(t *testing.T) {
 		`{"type":"create","name":" ","avatar":"mira"}`, `{"type":"create","name":"A","avatar":"unknown"}`,
 		`{"type":"create","name":"a\u0000b","avatar":"mira"}`,
 		`{"type":"create","name":"abcdefghijklmnopqrstuvwxyz","avatar":"mira"}`,
+		`{"type":"leave","code":"ABC234"}`, `{"type":"leave","code":"ABC234","token":"short"}`,
 	}
 	for _, data := range valid {
 		if _, err := decodeCommand([]byte(data)); err != nil {
@@ -237,7 +238,12 @@ func TestOnlineWebSocketLifecycle(t *testing.T) {
 	onlineRead(t, host, state("playing", func(s roomSnapshot) bool {
 		return s.Match.Round == 1 && s.Match.Server == 1 && s.Match.Score == [2]int{}
 	}))
-	onlineSend(t, third, `{"type":"leave"}`)
+	departure := openOnlineClient(t, server)
+	onlineSend(t, departure, `{"type":"leave","code":"`+first.Code+`","token":"`+strings.Repeat("A", 32)+`"}`)
+	onlineRead(t, departure, errorCode("seat_missing"))
+	onlineSend(t, departure, `{"type":"leave","code":"`+first.Code+`","token":"`+second.Token+`"}`)
+	onlineRead(t, departure, func(s testEnvelope) bool { return s.Type == "left" })
+	onlineRead(t, third, func(s testEnvelope) bool { return s.Type == "left" })
 	onlineRead(t, host, state("result", func(s roomSnapshot) bool {
 		return s.Match.Winner == 0 && s.Match.Reason == "forfeit" &&
 			s.Players[1] != nil && s.Players[1].Name == "Guest" && !s.Players[1].Connected

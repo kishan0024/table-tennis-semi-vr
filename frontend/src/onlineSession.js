@@ -4,6 +4,23 @@ import { COURT, clamp } from './practicePhysics.js'
 export const onlineSessionKey = 'topspin-hall-online-seat'
 const snapshotInterval = 1000 / 30
 const reconnectWindow = 15000
+const socketOpenTimeout = 3000
+const silenceTimeout = 5000
+const serverDisconnectTimeout = 8000
+
+function onlineSocketURL() {
+  const url = new URL('/api/online', location.href)
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return url
+}
+
+function deliverLeave(seat) {
+  const socket = new WebSocket(onlineSocketURL())
+  const timeout = setTimeout(() => socket.close(), socketOpenTimeout)
+  socket.onopen = () => socket.send(JSON.stringify({ type: 'leave', code: seat.code, token: seat.token }))
+  socket.onmessage = () => socket.close()
+  socket.onclose = () => clearTimeout(timeout)
+}
 
 export function readOnlineSeat() {
   try {
@@ -83,6 +100,7 @@ export function createOnlineSession(publish, playContact) {
   let retry
   let pingTimer
   let openTimer
+  let silenceTimer
   let stopped = false
   let localX = 0
   let lastMove = null
@@ -109,6 +127,7 @@ export function createOnlineSession(publish, playContact) {
     saveSeat(null)
     clearTimeout(retry)
     clearTimeout(openTimer)
+    clearTimeout(silenceTimer)
     clearInterval(pingTimer)
     const active = socket
     socket = null
@@ -132,14 +151,17 @@ export function createOnlineSession(publish, playContact) {
     if (stopped) return
     connection = seat ? 'reconnecting' : 'connecting'
     update()
-    const url = new URL('/api/online', location.href)
-    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const active = new WebSocket(url)
+    const active = new WebSocket(onlineSocketURL())
     socket = active
-    openTimer = setTimeout(() => active.close(), 3000)
+    openTimer = setTimeout(() => disconnect(active), socketOpenTimeout)
+    function expectPong() {
+      clearTimeout(silenceTimer)
+      silenceTimer = setTimeout(() => disconnect(active, true), silenceTimeout)
+    }
     active.onopen = () => {
       if (socket !== active || stopped) return
       clearTimeout(openTimer)
+      expectPong()
       if (seat) send({ type: 'resume', code: seat.code, token: seat.token })
       else if (pending) send(pending)
       const ping = () => send({ type: 'ping', ping: Date.now() })
@@ -177,10 +199,11 @@ export function createOnlineSession(publish, playContact) {
         }
         case 'pong':
           latency = Math.max(0, Date.now() - message.ping)
+          expectPong()
           break
         case 'error':
           if (message.code === 'resume_failed' && seat && deadline > Date.now()) {
-            active.close()
+            disconnect(active)
             return
           }
           if (!state || message.code === 'resume_failed' || message.code === 'room_missing') {
@@ -198,15 +221,21 @@ export function createOnlineSession(publish, playContact) {
       }
       update()
     }
-    active.onclose = () => {
-      if (socket !== active || stopped) return
-      clearTimeout(openTimer)
-      clearInterval(pingTimer)
-      socket = null
-      latency = null
-      if (seat) scheduleReconnect()
-      else reset('Could not connect to the game server. Try again.')
-    }
+    active.onclose = () => disconnect(active)
+  }
+
+  function disconnect(active, silent = false) {
+    if (socket !== active || stopped) return
+    clearTimeout(openTimer)
+    clearTimeout(silenceTimer)
+    clearInterval(pingTimer)
+    socket = null
+    latency = null
+    // The server still owns the grace period and may detect the lost link later.
+    if (silent && !deadline) deadline = Date.now() + reconnectWindow + serverDisconnectTimeout
+    if (active.readyState < WebSocket.CLOSING) active.close()
+    if (seat) scheduleReconnect()
+    else reset('Could not connect to the game server. Try again.')
   }
 
   function canPlay() {
@@ -228,13 +257,16 @@ export function createOnlineSession(publish, playContact) {
     },
     send,
     leave() {
-      send({ type: 'leave' })
+      const leavingSeat = seat
+      const sent = connection === 'connected' && send({ type: 'leave' })
       reset()
+      if (leavingSeat && !sent) deliverLeave(leavingSeat)
     },
     dispose() {
       stopped = true
       clearTimeout(retry)
       clearTimeout(openTimer)
+      clearTimeout(silenceTimer)
       clearInterval(pingTimer)
       socket?.close()
     },

@@ -37,11 +37,12 @@ test('a new shot does not interpolate through the previous shot', () => {
   assert.equal(frame.ball.x, 0.7)
 })
 
-test('session stores a private seat, suppresses paused input, and resumes with its token', async (t) => {
+function mockOnline(t) {
   const storage = new Map()
   const instances = []
   class Socket {
     static OPEN = 1
+    static CLOSING = 2
     readyState = 0
     bufferedAmount = 0
     sent = []
@@ -74,6 +75,11 @@ test('session stores a private seat, suppresses paused input, and resumes with i
     delete globalThis.location
     delete globalThis.sessionStorage
   })
+  return { storage, instances }
+}
+
+test('session stores a private seat, suppresses paused input, and resumes with its token', (t) => {
+  const { storage, instances } = mockOnline(t)
   let view
   const audio = []
   const session = createOnlineSession((value) => { view = value }, (contact) => audio.push(contact))
@@ -107,6 +113,56 @@ test('session stores a private seat, suppresses paused input, and resumes with i
   assert.deepEqual(audio, ['paddle', 'table'])
   session.leave()
   assert.equal(instances[1].sent.at(-1).type, 'leave')
+  assert.equal(storage.has(onlineSessionKey), false)
+})
+
+test('an open socket without pong responses enters reconnecting and stops accepting input', (t) => {
+  const { storage, instances } = mockOnline(t)
+  let view
+  const session = createOnlineSession((value) => { view = value }, () => {})
+  t.after(() => session.dispose())
+  session.enter({ type: 'create', avatar: 'mira', name: 'Host' })
+  const active = instances[0]
+  active.open()
+  active.receive({ type: 'seat', code: 'ABC234', token: 'private', seat: 0 })
+  active.receive({ type: 'state', state: { phase: 'playing', match: matchAt(0), paused: false } })
+  const timeout = globalThis.setTimeout.mock.calls.findLast((call) => call.arguments[1] === 5000)
+  active.receive({ type: 'pong', ping: Date.now() })
+  assert.ok(globalThis.clearTimeout.mock.calls.some((call) => call.arguments[0] === timeout.result))
+  const watchdog = globalThis.setTimeout.mock.calls.findLast((call) => call.arguments[1] === 5000)
+  watchdog.arguments[0]()
+  assert.equal(view.connection, 'reconnecting')
+  assert.equal(active.readyState, 3)
+  assert.equal(storage.has(onlineSessionKey), true)
+  const previousCount = active.sent.length
+  session.swing()
+  assert.equal(active.sent.length, previousCount)
+
+  session.leave()
+  assert.equal(view.connection, 'offline')
+  assert.equal(view.state, null)
+  assert.equal(storage.has(onlineSessionKey), false)
+  const departure = instances[1]
+  departure.open()
+  assert.deepEqual(departure.sent, [{ type: 'leave', code: 'ABC234', token: 'private' }])
+  departure.receive({ type: 'left' })
+  assert.equal(departure.readyState, 3)
+})
+
+test('leave exits locally when the fallback socket cannot connect', (t) => {
+  const { storage, instances } = mockOnline(t)
+  storage.set(onlineSessionKey, JSON.stringify({ code: 'ABC234', token: 'private', seat: 0 }))
+  let view
+  const session = createOnlineSession((value) => { view = value }, () => {})
+  t.after(() => session.dispose())
+  session.start()
+  session.leave()
+  const departure = instances[1]
+  const timeout = globalThis.setTimeout.mock.calls.findLast((call) => call.arguments[1] === 3000)
+  timeout.arguments[0]()
+  assert.equal(departure.readyState, 3)
+  assert.deepEqual(departure.sent, [])
+  assert.equal(view.connection, 'offline')
   assert.equal(storage.has(onlineSessionKey), false)
 })
 

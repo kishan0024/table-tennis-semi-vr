@@ -107,8 +107,7 @@ func (cmd playerCommand) valid() bool {
 	case "join":
 		return validCode(cmd.Code) && validIdentity(cmd.Name, cmd.Avatar)
 	case "resume":
-		token, err := base64.RawURLEncoding.DecodeString(cmd.Token)
-		return validCode(cmd.Code) && err == nil && len(token) == 24
+		return validSeatCredential(cmd.Code, cmd.Token)
 	case "ready":
 		return cmd.Ready != nil
 	case "input":
@@ -116,7 +115,9 @@ func (cmd playerCommand) valid() bool {
 			bounded(cmd.Target, 0.82) && (cmd.Target == nil || cmd.Swing)
 	case "ping":
 		return cmd.Ping > 0
-	case "leave", "rematch":
+	case "leave":
+		return (cmd.Code == "" && cmd.Token == "") || validSeatCredential(cmd.Code, cmd.Token)
+	case "rematch":
 		return true
 	default:
 		return false
@@ -129,6 +130,11 @@ func bounded(value *float64, limit float64) bool {
 
 func validCode(code string) bool {
 	return len(code) == 6 && strings.Trim(code, roomAlphabet) == ""
+}
+
+func validSeatCredential(code, credential string) bool {
+	token, err := base64.RawURLEncoding.DecodeString(credential)
+	return validCode(code) && err == nil && len(token) == 24
 }
 
 func validIdentity(name, avatarID string) bool {
@@ -275,16 +281,8 @@ func (h *onlineHub) handle(p *onlinePeer, cmd playerCommand, now time.Time) {
 			}
 		}
 	case "leave":
-		room.seats[p.seat] = nil
-		p.room = nil
-		p.send(map[string]string{"type": "left"})
-		if room.phase == "playing" {
-			room.finishForfeit(1-p.seat, now)
-		}
-		if room.seats[0] == nil && room.seats[1] == nil {
-			h.remove(room)
-			return
-		}
+		h.leave(p, room, p.seat, now)
+		return
 	default:
 		p.fail("already_seated", "Leave your current room before joining another.")
 		return
@@ -293,7 +291,8 @@ func (h *onlineHub) handle(p *onlinePeer, cmd playerCommand, now time.Time) {
 }
 
 func (h *onlineHub) enter(p *onlinePeer, cmd playerCommand, now time.Time) {
-	if cmd.Type == "input" || cmd.Type == "ready" || cmd.Type == "rematch" || cmd.Type == "leave" {
+	if cmd.Type == "input" || cmd.Type == "ready" || cmd.Type == "rematch" ||
+		(cmd.Type == "leave" && cmd.Token == "") {
 		p.fail("no_room", "Create or join a room first.")
 		return
 	}
@@ -301,6 +300,18 @@ func (h *onlineHub) enter(p *onlinePeer, cmd playerCommand, now time.Time) {
 	if room != nil && room.expire(now) {
 		h.remove(room)
 		room = nil
+	}
+	if cmd.Type == "leave" {
+		if room != nil {
+			for i, seat := range room.seats {
+				if seat != nil && seat.token == cmd.Token {
+					h.leave(p, room, i, now)
+					return
+				}
+			}
+		}
+		p.fail("seat_missing", "This seat is no longer available.")
+		return
 	}
 	if cmd.Type == "create" {
 		if len(h.rooms) >= maxRooms {
@@ -364,6 +375,26 @@ func (h *onlineHub) enter(p *onlinePeer, cmd playerCommand, now time.Time) {
 		room.idleUntil = now.Add(idleGrace)
 	}
 	p.send(map[string]any{"type": "seat", "code": room.code, "token": seat.token, "seat": seatIndex})
+	room.broadcast(now)
+}
+
+func (h *onlineHub) leave(requester *onlinePeer, room *onlineRoom, index int, now time.Time) {
+	seat := room.seats[index]
+	if seat.peer != nil {
+		seat.peer.room = nil
+		if seat.peer != requester {
+			seat.peer.send(map[string]string{"type": "left"})
+		}
+	}
+	room.seats[index] = nil
+	requester.send(map[string]string{"type": "left"})
+	if room.phase == "playing" {
+		room.finishForfeit(1-index, now)
+	}
+	if room.seats[0] == nil && room.seats[1] == nil {
+		h.remove(room)
+		return
+	}
 	room.broadcast(now)
 }
 
