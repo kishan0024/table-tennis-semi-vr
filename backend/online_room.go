@@ -70,11 +70,15 @@ type roomSnapshot struct {
 	ReconnectMS int64            `json:"reconnectMs"`
 }
 
-type onlinePeer struct {
+type socketPeer struct {
 	socket *websocket.Conn
 	out    chan []byte
-	room   *onlineRoom
-	seat   int
+}
+
+type onlinePeer struct {
+	socketPeer
+	room *onlineRoom
+	seat int
 }
 
 type onlineHub struct {
@@ -150,7 +154,7 @@ func validIdentity(name, avatarID string) bool {
 	return false
 }
 
-func (p *onlinePeer) send(message any) {
+func (p *socketPeer) send(message any) {
 	data, err := json.Marshal(message)
 	if err != nil {
 		return
@@ -172,7 +176,7 @@ func (h *onlineHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	peer := &onlinePeer{socket: socket, out: make(chan []byte, 32)}
+	peer := &onlinePeer{socketPeer: socketPeer{socket: socket, out: make(chan []byte, 32)}}
 	go peer.write()
 	defer func() {
 		_ = socket.Close()
@@ -211,7 +215,7 @@ func (h *onlineHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (p *onlinePeer) write() {
+func (p *socketPeer) write() {
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	defer p.socket.Close()

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { MATCH_TARGET, STEP, createMatch, createPractice, movePaddle, stepPractice, swing } from './practicePhysics.js'
+import { COURT, MATCH_TARGET, STEP, createMatch, createPractice, movePaddle, stepPractice, swing } from './practicePhysics.js'
 import { VIEW_HEIGHT, VIEW_WIDTH, courtViewport, createCourtBackdrop, paddleXAt, paintPractice } from './practiceCanvas.js'
 import { createPracticeScene } from './practiceScene.js'
 import './practice.css'
@@ -56,10 +56,12 @@ function MatchScore({ player, partner, stats, difficulty }) {
 
 export default function Practice({
   mode, difficulty, player, partner, fullscreen, mouseLocked,
-  onContact, onLockMouse, onEnterFullscreen, onExitFullscreen, onBack, online,
+  onContact, onLockMouse, onEnterFullscreen, onExitFullscreen, onBack, online, phone,
 }) {
   const match = mode === 'match'
   const session = online?.session
+  const phoneConnected = phone?.status === 'connected'
+  const subscribeToPhone = phone?.subscribe
   const makeGame = () => match ? createMatch(difficulty) : createPractice()
   const canvasRef = useRef(null)
   const worldRef = useRef(null)
@@ -110,6 +112,17 @@ export default function Practice({
     cancelMouseAim()
   }
 
+  useEffect(() => subscribeToPhone?.(({ x, swing: pressed }) => {
+    setPaddle(x * COURT.paddleLimit)
+    if (pressed) takeSwing()
+  }), [subscribeToPhone])
+
+  useEffect(() => {
+    if (!phoneConnected) return
+    keys.current.clear()
+    cancelMouseAim()
+  }, [phoneConnected])
+
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -117,7 +130,7 @@ export default function Practice({
     cancelMouseAim()
 
     function ownsMouseLock() {
-      return document.pointerLockElement?.contains(canvas)
+      return !phoneConnected && document.pointerLockElement?.contains(canvas)
     }
 
     function moveMouse(event) {
@@ -153,7 +166,7 @@ export default function Practice({
       document.removeEventListener('mouseup', releaseMouse)
       window.removeEventListener('blur', cancelMouseAim)
     }
-  }, [fullscreen, mouseLocked, session])
+  }, [fullscreen, mouseLocked, session, phoneConnected])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -243,7 +256,7 @@ export default function Practice({
   }, [player, partner, onContact, session])
 
   function handlePointerMove(event) {
-    if (!event.isPrimary) return
+    if (phoneConnected || !event.isPrimary) return
     const canvas = event.currentTarget
     if (event.pointerType === 'mouse') {
       if (document.pointerLockElement?.contains(canvas)) return
@@ -258,7 +271,7 @@ export default function Practice({
   }
 
   function handlePointerDown(event) {
-    if (!event.isPrimary || event.button !== 0) return
+    if (phoneConnected || !event.isPrimary || event.button !== 0) return
     const canvas = event.currentTarget
     if (event.pointerType === 'mouse' && document.pointerLockElement?.contains(canvas)) return
     canvas.focus({ preventScroll: true })
@@ -272,7 +285,7 @@ export default function Practice({
   }
 
   function handlePointerUp(event) {
-    if (!event.isPrimary || event.button !== 0) return
+    if (phoneConnected || !event.isPrimary || event.button !== 0) return
     if (event.pointerType === 'mouse') {
       if (!document.pointerLockElement?.contains(event.currentTarget) && mouseAim.current) {
         steerMouseAim(event.currentTarget, event.clientX - mouseAim.current.clientX)
@@ -286,6 +299,7 @@ export default function Practice({
   }
 
   function handleKeyDown(event) {
+    if (phoneConnected) return
     if (movementKeys.has(event.key)) {
       event.preventDefault()
       keys.current.add(event.key)
@@ -361,13 +375,16 @@ export default function Practice({
               {!stats.winner && stats.rally >= 2 && <span className="practice-rally">{stats.rally} returns</span>}
             </p>}
             <div className="practice-toolbar">
-              <p id="practice-controls" className="practice-controls">
-                <span className="practice-desktop-controls"><kbd>← →</kbd> or mouse to move</span>
-                <span className="practice-desktop-controls"><kbd>Space</kbd> or click to swing. Hold and drag to aim.</span>
-                <span className="practice-touch-controls">Drag to aim, release to swing</span>
+              <div id="practice-controls" className="practice-controls">
+                {phone && <span role="status">{phoneConnected ? 'Phone controller connected' : 'Phone disconnected. Keyboard and mouse are active.'}</span>}
+                {!phoneConnected && <>
+                  <span className="practice-desktop-controls"><kbd>← →</kbd> or mouse to move</span>
+                  <span className="practice-desktop-controls"><kbd>Space</kbd> or click to swing. Hold and drag to aim.</span>
+                  <span className="practice-touch-controls">Drag to aim, release to swing</span>
+                </>}
                 {mouseLocked && <span><kbd>Esc</kbd> releases the mouse</span>}
                 {(match || online) && <span>First to {MATCH_TARGET}, win by 2</span>}
-              </p>
+              </div>
               <div className="practice-actions">
                 {fullscreen && !mouseLocked && onLockMouse && (
                   <button type="button" className="club-button" onClick={onLockMouse}>Lock mouse</button>

@@ -2,11 +2,14 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPracticeAudio } from './practiceAudio.js'
 import { CPU_DIFFICULTIES } from './practicePhysics.js'
+import { usePhoneHost } from './controllerConnection.js'
 import Landing from './Landing.jsx'
 import './styles.css'
 
 const Practice = lazy(() => import('./Practice.jsx'))
 const Online = lazy(() => import('./Online.jsx'))
+const PhoneController = lazy(() => import('./PhoneController.jsx'))
+const PhonePairing = lazy(() => import('./PhonePairing.jsx'))
 const modeLabels = { practice: 'Start practice', match: 'Match vs CPU', online: '1v1 Player' }
 
 function App() {
@@ -23,6 +26,10 @@ function App() {
   const [difficulty, setDifficulty] = useState('Normal')
   const [fullscreen, setFullscreen] = useState(null)
   const [mouseLocked, setMouseLocked] = useState(false)
+  const [practiceInput, setPracticeInput] = useState('keyboard')
+  const [pairingAttempt, setPairingAttempt] = useState(0)
+  const phonePractice = mode === 'practice' && practiceInput === 'phone'
+  const phone = usePhoneHost(mode === 'pair' || phonePractice, pairingAttempt)
   const choosingPlayer = ['#players', '#practice', '#match'].includes(view)
   const preferredMode = view === '#practice' ? 'practice' : 'match'
 
@@ -109,11 +116,11 @@ function App() {
     }
   }
 
-  async function enterFullscreen(event) {
+  async function enterFullscreen(event, allowMouseLock = true) {
     const shell = shellRef.current
     setFullscreen('viewport')
     // Request pointer lock while the click still grants user activation.
-    if (canLockMouse && event.detail > 0 && event.nativeEvent.pointerType !== 'touch') void lockMouse()
+    if (allowMouseLock && canLockMouse && event.detail > 0 && event.nativeEvent.pointerType !== 'touch') void lockMouse()
     if (!document.fullscreenEnabled || !shell.requestFullscreen) return
     try {
       await shell.requestFullscreen()
@@ -135,6 +142,10 @@ function App() {
   }
 
   function startGame(nextMode, event) {
+    if (nextMode === 'practice' && practiceInput === 'phone') {
+      setMode('pair')
+      return
+    }
     audio.enable()
     setMode(nextMode)
     if (nextMode === 'online') {
@@ -143,6 +154,14 @@ function App() {
     } else {
       void enterFullscreen(event)
     }
+  }
+
+  function startPairedPractice(event, usePhone) {
+    if (usePhone && phone.status !== 'connected') return
+    setPracticeInput(usePhone ? 'phone' : 'keyboard')
+    setMode('practice')
+    audio.enable()
+    void enterFullscreen(event, !usePhone)
   }
 
   function goBack() {
@@ -158,7 +177,7 @@ function App() {
   return (
     <main
       ref={shellRef}
-      className={mode ? 'shell shell--practice' : 'shell'}
+      className={mode && mode !== 'pair' ? 'shell shell--practice' : 'shell'}
       onKeyDownCapture={mode ? audio.enable : undefined}
       onPointerUpCapture={mode ? audio.enable : undefined}
     >
@@ -175,7 +194,14 @@ function App() {
         </header>
       )}
 
-      {mode === 'online' ? (
+      {mode === 'pair' ? (
+        <Suspense fallback={<p role="status">Opening phone pairing…</p>}>
+          <PhonePairing phone={phone} onBack={goBack}
+            onStart={(event) => startPairedPractice(event, true)}
+            onKeyboard={(event) => startPairedPractice(event, false)}
+            onNewLink={() => setPairingAttempt((current) => current + 1)} />
+        </Suspense>
+      ) : mode === 'online' ? (
         error ? <div className="court-loading court-loading--menu">
           <div className="status">
             <p role="alert">{error}</p>
@@ -211,10 +237,11 @@ function App() {
             fullscreen={fullscreen}
             mouseLocked={mouseLocked}
             onContact={audio.play}
-            onLockMouse={canLockMouse ? lockMouse : undefined}
-            onEnterFullscreen={enterFullscreen}
+            onLockMouse={canLockMouse && !phonePractice ? lockMouse : undefined}
+            onEnterFullscreen={(event) => enterFullscreen(event, !phonePractice)}
             onExitFullscreen={exitFullscreen}
             onBack={goBack}
+            phone={phonePractice ? phone : undefined}
           />
         </Suspense>
       ) : choosingPlayer ? (
@@ -250,6 +277,13 @@ function App() {
                   ))}
                 </fieldset>
                 <div className="play-actions">
+                  <label className="cpu-difficulty">
+                    Practice controls
+                    <select value={practiceInput} onChange={(event) => setPracticeInput(event.target.value)}>
+                      <option value="keyboard">Keyboard / mouse</option>
+                      <option value="phone">Phone controller</option>
+                    </select>
+                  </label>
                   <label className="cpu-difficulty">
                     CPU difficulty
                     <select value={difficulty} onChange={(event) => setDifficulty(event.target.value)}>
@@ -287,4 +321,6 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')).render(<App />)
+createRoot(document.getElementById('root')).render(location.pathname === '/controller' ? (
+  <Suspense fallback={<p role="status">Loading controller…</p>}><PhoneController /></Suspense>
+) : <App />)

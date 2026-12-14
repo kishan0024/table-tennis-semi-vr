@@ -9,6 +9,7 @@ import (
 func routes(frontend fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/online", newOnlineHub())
+	mux.Handle("GET /api/controller", newControllerHub())
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]string{"status": "ok"})
 	})
@@ -24,6 +25,9 @@ func routes(frontend fs.FS) http.Handler {
 			return
 		}
 		files.ServeHTTP(w, r)
+	})
+	mux.HandleFunc("GET /controller", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFileFS(w, r, frontend, "index.html")
 	})
 	mux.Handle("GET /assets/", files)
 	mux.Handle("GET /avatars/", files)
