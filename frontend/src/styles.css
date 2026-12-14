@@ -1,14 +1,20 @@
 ﻿:root {
   color-scheme: light;
   font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
-  color: #28382e;
-  background: #f3e6c8;
+  color: var(--ink);
+  background: #f0dfba;
   font-synthesis: none;
   --forest: #143d32;
   --ink: #253b30;
   --paper: #fff7e2;
   --gold: #f9c66c;
   --red: #ab392b;
+  --menu-line: #968767;
+  --menu-hover: #ffe4a4;
+  --menu-background:
+    repeating-linear-gradient(0deg, #7f4f1808 0 1px, transparent 1px 5px),
+    radial-gradient(ellipse at 18% 24%, #fff4d6, transparent 65%),
+    #f0dfba;
   --display: 'Bahnschrift', 'Arial Narrow', 'Segoe UI', sans-serif;
 }
 
@@ -18,10 +24,7 @@ button, input { font: inherit; }
 
 body {
   min-height: 100svh;
-  background:
-    repeating-linear-gradient(0deg, #7f4f1808 0 1px, transparent 1px 5px),
-    radial-gradient(ellipse at 18% 24%, #fff4d6, transparent 65%),
-    #f0dfba;
+  background: var(--menu-background);
 }
 
 .shell {
@@ -46,12 +49,19 @@ body {
   color: var(--paper);
 }
 
+.court-loading--menu {
+  padding: 1rem;
+  background: var(--menu-background);
+  color: var(--ink);
+  text-align: center;
+}
+
 .masthead {
   display: flex;
   align-items: center;
   gap: .75rem;
   min-height: 4.25rem;
-  border-bottom: 1px solid #968767;
+  border-bottom: 1px solid var(--menu-line);
   color: var(--forest);
   font-family: var(--display);
   font-size: .9rem;
@@ -137,7 +147,7 @@ h1 {
   box-shadow: 0 3px var(--ink);
 }
 
-.choice:hover .choice-card { background: #ffe4a4; }
+.choice:hover .choice-card { background: var(--menu-hover); }
 
 .choice input:checked + .choice-card {
   background: var(--accent);
@@ -188,7 +198,7 @@ button:focus-visible,
 }
 
 .club-button, .status button { padding: .45rem .75rem; }
-.club-button:hover, .status button:hover { background: #ffe4a4; }
+.club-button:hover, .status button:hover { background: var(--menu-hover); }
 
 .play-actions {
   display: grid;

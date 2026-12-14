@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPracticeAudio } from './practiceAudio.js'
 import { CPU_DIFFICULTIES } from './practicePhysics.js'
-import { readOnlineSeat } from './onlineSession.js'
 import Landing from './Landing.jsx'
 import './styles.css'
 
@@ -20,19 +19,19 @@ function App() {
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [view, setView] = useState(() => window.location.hash)
-  const [mode, setMode] = useState(() => window.location.hash === '#online' && readOnlineSeat() ? 'online' : null)
+  const [mode, setMode] = useState(() => window.location.hash === '#online' ? 'online' : null)
   const [difficulty, setDifficulty] = useState('Normal')
   const [fullscreen, setFullscreen] = useState(null)
   const [mouseLocked, setMouseLocked] = useState(false)
-  const choosingPlayer = ['#players', '#practice', '#match', '#online'].includes(view)
-  const preferredMode = view === '#practice' ? 'practice' : view === '#online' ? 'online' : 'match'
+  const choosingPlayer = ['#players', '#practice', '#match'].includes(view)
+  const preferredMode = view === '#practice' ? 'practice' : 'match'
 
   useEffect(() => () => audio.dispose(), [audio])
 
   useEffect(() => {
     function syncView() {
       setView(window.location.hash)
-      setMode(null)
+      setMode(window.location.hash === '#online' ? 'online' : null)
       void exitFullscreen()
     }
 
@@ -151,6 +150,11 @@ function App() {
     void exitFullscreen()
   }
 
+  function retryRoster() {
+    setError('')
+    setAttempt((current) => current + 1)
+  }
+
   return (
     <main
       ref={shellRef}
@@ -171,11 +175,20 @@ function App() {
         </header>
       )}
 
-      {mode === 'online' && selected ? (
-        <Suspense fallback={<p className="court-loading" role="status">Loading 1v1 Player…</p>}>
+      {mode === 'online' ? (
+        error ? <div className="court-loading court-loading--menu">
+          <div className="status">
+            <p role="alert">{error}</p>
+            <button type="button" onClick={retryRoster}>Try again</button>{' '}
+            <a className="club-button" href="#modes">Game modes</a>
+          </div>
+        </div> : !selected ? (
+          <p className="court-loading court-loading--menu" role="status">Loading players…</p>
+        ) : <Suspense fallback={<p className="court-loading court-loading--menu" role="status">Loading 1v1 Player…</p>}>
           <Online
             player={selected}
             avatars={avatars}
+            onSelectPlayer={setSelectedID}
             fullscreen={fullscreen}
             mouseLocked={mouseLocked}
             onContact={audio.play}
@@ -211,10 +224,7 @@ function App() {
             {error ? (
               <div className="status">
                 <p role="alert">{error}</p>
-                <button type="button" onClick={() => {
-                  setError('')
-                  setAttempt((current) => current + 1)
-                }}>
+                <button type="button" onClick={retryRoster}>
                   Try again
                 </button>
               </div>

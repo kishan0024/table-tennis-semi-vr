@@ -59,13 +59,16 @@ function pointMessage(match, players) {
   return `${players[match.server]?.name ?? 'Player'} serves.`
 }
 
-export default function Online({ player, avatars, onBack, ...courtProps }) {
-  const [model, setModel] = useState({ connection: 'offline' })
+export default function Online({ player, avatars, onSelectPlayer, onBack, ...courtProps }) {
+  const [model, setModel] = useState({ connection: 'offline', latency: null })
+  const [action, setAction] = useState('create')
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [validation, setValidation] = useState('')
+  const [copyMessage, setCopyMessage] = useState('')
   const sessionRef = useRef(null)
   const lastOpponent = useRef(null)
+  const titleRef = useRef(null)
   const { onContact } = courtProps
 
   useEffect(() => {
@@ -81,10 +84,15 @@ export default function Online({ player, avatars, onBack, ...courtProps }) {
   const connected = connection === 'connected'
   const isBusy = connection === 'connecting' || connection === 'reconnecting'
   const label = connectionLabel(connection, latency)
+  const inLobby = Boolean(seat && state)
+  const inMatch = Boolean(seat && state?.match)
+
+  useEffect(() => {
+    if (!inMatch) titleRef.current?.focus()
+  }, [inLobby, inMatch])
 
   function enter(event) {
     event.preventDefault()
-    const action = event.nativeEvent.submitter?.value ?? 'join'
     const guest = name.trim()
     const room = code.trim().toUpperCase()
     if (!guest || Array.from(guest).length > 24) {
@@ -101,6 +109,7 @@ export default function Online({ player, avatars, onBack, ...courtProps }) {
 
   function leaveRoom() {
     lastOpponent.current = null
+    setCopyMessage('')
     session?.leave()
     courtProps.onExitFullscreen()
   }
@@ -108,6 +117,15 @@ export default function Online({ player, avatars, onBack, ...courtProps }) {
   function returnToMenu() {
     session?.leave()
     onBack()
+  }
+
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(seat.code)
+      setCopyMessage('Room code copied.')
+    } catch {
+      setCopyMessage('Select the room code to copy it.')
+    }
   }
 
   if (state?.match && seat) {
@@ -152,52 +170,115 @@ export default function Online({ player, avatars, onBack, ...courtProps }) {
 
   return (
     <section className="online-panel" aria-labelledby="online-title">
-      <header className="online-header">
-        <h1 id="online-title">1v1 Player</h1>
-        <button className="club-button" type="button" onClick={returnToMenu}>Game modes</button>
-      </header>
-      {seat && state ? (
-        <>
-          <p className="online-room-code">Room code <strong>{seat.code}</strong></p>
+      <div className="online-content">
+        <button className="club-button online-back" type="button" onClick={returnToMenu}>
+          <span aria-hidden="true">←</span> Game modes
+        </button>
+        <header className="online-header">
+          <h1 id="online-title" ref={titleRef} tabIndex={-1}>
+            {seat ? 'Match' : 'Play'} <span>{seat ? 'lobby' : '1v1'}</span>
+          </h1>
+          {inLobby && <p className="online-connection" data-connected={connected}>{label}</p>}
+        </header>
+        {inLobby ? (
+          <div className="online-layout">
+            <div className="online-invite">
+              <h2>Room code</h2>
+              <strong className="online-room-code">{seat.code}</strong>
+              <p>Share this code with your opponent.</p>
+              <button className="club-button" type="button" onClick={copyCode}>Copy code</button>
+              <p className="online-copy-status" role="status">{copyMessage}</p>
+            </div>
+            <div className="online-card online-lobby">
+              <h2>Players</h2>
+              <ul className="online-players" aria-label="Room players">
+                {[ownSeat, 1 - ownSeat].map((index) => {
+                  const entry = state.players[index]
+                  const avatar = avatars.find((item) => item.id === entry?.avatar)
+                  return (
+                    <li key={index}>
+                      <div className="online-seat-image" style={{ '--avatar-accent': avatar?.accent }}>
+                        {avatar ? <img src={avatar.image} alt="" /> : <span aria-hidden="true">+</span>}
+                      </div>
+                      <div>
+                        <strong>{entry ? `${entry.name}${index === ownSeat ? ' (you)' : ''}` : 'Open seat'}</strong>
+                        <span className="online-seat-status" data-ready={Boolean(entry?.connected && entry.ready)}>
+                          {!entry ? 'Waiting for opponent' : !entry.connected ? 'Disconnected' : entry.ready ? 'Ready' : 'Not ready'}
+                        </span>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+              <p className="online-note">The match starts when both players are ready.</p>
+              <div className="online-actions">
+                <button className="practice-start" type="button" disabled={!connected}
+                  onClick={() => session.send({ type: 'ready', ready: !state.players[ownSeat]?.ready })}>
+                  {state.players[ownSeat]?.ready ? 'Cancel ready' : 'Ready'}
+                </button>
+                <button className="club-button" type="button" onClick={leaveRoom}>Leave room</button>
+              </div>
+              {error && <p className="online-error" role="alert">{error}</p>}
+            </div>
+          </div>
+        ) : seat ? (
           <p role="status">{label}</p>
-          <ul className="online-players" aria-label="Room players">
-            {state.players.map((entry, index) => {
-              const avatar = avatars.find((item) => item.id === entry?.avatar)
-              return (
-                <li key={index}>
-                  {avatar && <img src={avatar.image} alt={avatar.name} />}
-                  {entry ? <div>
-                    <strong>{entry.name}{index === ownSeat ? ' (you)' : ''}</strong>
-                    <span>{entry.connected ? (entry.ready ? 'Ready' : 'Connected · Not ready') : 'Disconnected'}</span>
-                  </div> : <span>Waiting for a player</span>}
-                </li>
-              )
-            })}
-          </ul>
-          <div className="online-actions">
-            <button className="practice-start" type="button" disabled={!connected}
-              onClick={() => session.send({ type: 'ready', ready: !state.players[ownSeat].ready })}>
-              {state.players[ownSeat]?.ready ? 'Cancel ready' : 'Ready'}
-            </button>
-            <button className="club-button" type="button" onClick={leaveRoom}>Leave room</button>
+        ) : (
+          <div className="online-layout">
+            <div className="online-card online-roster">
+              <h2 id="online-roster-title">Pick your player</h2>
+              <figure className="online-feature" style={{ '--avatar-accent': player.accent }}>
+                <img src={player.image} alt="" />
+                <figcaption>{player.name}</figcaption>
+              </figure>
+              <fieldset className="online-avatars" aria-labelledby="online-roster-title" disabled={isBusy}>
+                {avatars.map((avatar) => (
+                  <label key={avatar.id} style={{ '--avatar-accent': avatar.accent }}>
+                    <input type="radio" name="online-avatar" checked={avatar.id === player.id}
+                      onChange={() => onSelectPlayer(avatar.id)} />
+                    <span className="online-avatar">
+                      <img src={avatar.image} alt="" />
+                      <span>{avatar.name}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            </div>
+            <form className="online-card online-form" onSubmit={enter}>
+              <h2 id="online-room-title">Private room</h2>
+              <fieldset className="online-switch" aria-labelledby="online-room-title" disabled={isBusy}>
+                {['create', 'join'].map((option) => (
+                  <label key={option}>
+                    <input type="radio" name="online-action" checked={option === action} onChange={() => {
+                      setAction(option)
+                      setValidation('')
+                    }} />
+                    <span>{option === 'create' ? 'Create' : 'Join'}</span>
+                  </label>
+                ))}
+              </fieldset>
+              <p className="online-note">{action === 'create'
+                ? 'Create a room and send the code to a friend.'
+                : 'Enter the six-character code your friend shared.'}</p>
+              <label className="online-field">Display name<input value={name} onChange={(event) => {
+                setName(event.target.value)
+                setValidation('')
+              }} placeholder="Your name" autoComplete="nickname" disabled={isBusy} /></label>
+              {action === 'join' && <label className="online-field">Room code<input className="online-code-input"
+                value={code} onChange={(event) => {
+                  setCode(event.target.value.toUpperCase())
+                  setValidation('')
+                }} placeholder="e.g. ABC234"
+                maxLength={6} autoComplete="off" autoCapitalize="characters" spellCheck={false} disabled={isBusy} /></label>}
+              <button className="practice-start" type="submit" disabled={isBusy}>
+                {action === 'create' ? 'Create room' : 'Join room'} <span aria-hidden="true">→</span>
+              </button>
+              {isBusy && <p className="online-note" role="status">{label}</p>}
+              {(error || validation) && <p className="online-error" role="alert">{validation || error}</p>}
+            </form>
           </div>
-        </>
-      ) : seat ? (
-        <p role="status">{label}</p>
-      ) : (
-        <form className="online-form" onSubmit={enter}>
-          <label>Guest display name<input value={name} onChange={(event) => setName(event.target.value)}
-            autoComplete="nickname" disabled={isBusy} /></label>
-          <label>Private room code<input value={code} onChange={(event) => setCode(event.target.value)}
-            maxLength={6} autoComplete="off" autoCapitalize="characters" spellCheck={false} disabled={isBusy} /></label>
-          <div className="online-actions">
-            <button className="practice-start" type="submit" value="create" disabled={isBusy}>Create room</button>
-            <button className="club-button" type="submit" value="join" disabled={isBusy}>Join room</button>
-          </div>
-          {isBusy && <p role="status">{label}</p>}
-        </form>
-      )}
-      {(error || validation) && <p role="alert">{error || validation}</p>}
+        )}
+      </div>
     </section>
   )
 }
